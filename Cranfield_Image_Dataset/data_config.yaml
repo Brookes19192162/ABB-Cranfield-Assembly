@@ -1,0 +1,25 @@
+colors:
+- [255, 45, 0]
+- [0, 238, 196]
+- [255, 199, 5]
+- [0, 238, 196]
+- [255, 199, 5]
+- [98, 0, 255]
+- [219, 255, 0]
+- [2, 194, 255]
+- [1, 10, 254]
+- [255, 245, 0]
+- [1, 10, 254]
+- [255, 3, 214]
+- [7, 236, 123]
+- [219, 0, 255]
+- [219, 0, 255]
+- [219, 0, 255]
+names: [Pivot base hole, pivot pendulum hole, square peg, 2 part assemby, 
+    completed assembly, 7 part assembly, 6 part assembly, 5 part assembly, 4 
+    part assembly, Pendulum, Pivot, circle peg, base, 3 Part assembly, circle 
+    peg hole, square peg hole]
+nc: 16
+train: train/images
+val: test/images
+path: /Users/adamjacobs/ABB-Cranfield-Assembly/YOLO
