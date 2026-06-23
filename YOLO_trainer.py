@@ -23,8 +23,7 @@ def split_and_copy_files(subfolder_name):
             if match:
                 file_number = int(match.group(1))
 
-                # Handle outside 1-145 range
-                if file_number < 1 or file_number > 145:
+                if not (file_number >= 1 and file_number < 146) and not (file_number > 150 and file_number < 241):
                     dest_dir = untrained_test_dir / subfolder_name
                     dest_dir.mkdir(parents=True, exist_ok=True)
                     
@@ -93,8 +92,9 @@ def yolo_train():
 
 def yolo_bench(model):
     filename_base = "./YOLO/untrained_test/images/1144658_capture_0"
-    for i in range(5):
-        j = 146 + i
+    vals = [146,147,148,149,150,241,242,243,244,245,246,247,248,249,250,251]
+    for i in range(len(vals)):
+        j = val[i]
         filename = filename_base + str(j) + ".jpg"
         results = model.predict(filename)
         
@@ -111,7 +111,7 @@ def yolo_bench(model):
             cv2.waitKey(0) 
             cv2.destroyAllWindows()
         
-def main():
+def main(do_train):
     global source_dir,YOLO_dir,train_dir,test_dir,untrained_test_dir
     source_dir = Path("./Cranfield_Image_Dataset")
     YOLO_dir = Path("./YOLO")
@@ -120,9 +120,12 @@ def main():
     untrained_test_dir = Path("./YOLO/untrained_test")
     create_file_structure()
     move_and_update_yaml(source_dir/"data_config.yaml",YOLO_dir)
-    #yolo_train()
+    if do_train == 1:
+        yolo_train()
     yolo_bench(YOLO("./runs/segment/detect5/weights/best.pt"))
     yolo_bench(YOLO("./runs/obb/orient/weights/best.pt"))
 
 if __name__ == "__main__":
-    main()
+    import sys
+    cam = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    main(cam)
