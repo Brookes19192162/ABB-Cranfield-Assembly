@@ -22,4 +22,4 @@ names: [Pivot base hole, pivot pendulum hole, square peg, 2 part assemby,
 nc: 16
 train: train/images
 val: test/images
-path: /Users/adamjacobs/ABB-Cranfield-Assembly/YOLO
+path: /Users/adamjacobs/ABB-Cranfield-Assembly-2/YOLO

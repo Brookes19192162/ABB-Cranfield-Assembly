@@ -8,37 +8,36 @@ import cv2
 
 def split_and_copy_files(subfolder_name):
     """Handles splitting for either 'images' or 'labels'"""
-    # Current subfolder path (e.g., ./Cranfield_Image_Dataset/images)
     current_source = source_dir / subfolder_name / "train"
     if not current_source.exists():
         return
 
-    # Adjusted regex pattern based on your latest script
-    file_pattern = re.compile(r"1144658_capture_(\d+)")
+    # [batch_number]_capture_[image_number]
+    file_pattern = re.compile(r"(\d+)_capture_(\d+)")
 
     for file_path in current_source.iterdir():
         if file_path.is_file():
             match = file_pattern.search(file_path.name)
 
             if match:
-                file_number = int(match.group(1))
+                image_number = int(match.group(2))
 
-                if not (file_number >= 1 and file_number < 146) and not (file_number > 150 and file_number < 241):
+                # Untrained ranges: 146-150 and 241-251
+                if (146 <= image_number <= 150) or (241 <= image_number <= 251):
                     dest_dir = untrained_test_dir / subfolder_name
                     dest_dir.mkdir(parents=True, exist_ok=True)
-                    
+
                     dest_file = dest_dir / file_path.name
                     if not dest_file.exists():
                         shutil.copy2(str(file_path), str(dest_file))
                     continue
 
-                # Train vs Test split (Divisible by 5)
-                if file_number % 5 == 0:
+                # Train vs Val split (divisible by 5 -> val/test)
+                if image_number % 5 == 0:
                     dest_dir = test_dir / subfolder_name
                 else:
-                    dest_dir = train_dir/ subfolder_name
+                    dest_dir = train_dir / subfolder_name
 
-                # Ensure destination directory (e.g., ./YOLO/train/images) exists
                 dest_dir.mkdir(parents=True, exist_ok=True)
                 dest_file_path = dest_dir / file_path.name
 
@@ -87,37 +86,43 @@ def yolo_train():
     results_detect = model_detect.train(data = "./YOLO/data_config.yaml", epochs = 100, batch=8,augment=True,name="detect")
     results_orient = model_orient.train(data = "./YOLO/data_config.yaml", epochs = 100, batch=8,augment=True,name="orient")
 
-    metrics_detect = model_detect.val(data="./YOLO/data_config.yaml")
-    metrics_orient = model_orient.val(data="./YOLO/data_config.yaml")
+    metrics_detect = results_detect.val(data="./YOLO/data_config.yaml")
+    metrics_orient = results_orient.val(data="./YOLO/data_config.yaml")
 
 def yolo_bench(model):
-    filename_base = "./YOLO/untrained_test/images/1144658_capture_0"
+    images_dir = Path("./YOLO/untrained_test/images")
     vals = [146,147,148,149,150,241,242,243,244,245,246,247,248,249,250,251]
-    for i in range(len(vals)):
-        j = val[i]
-        filename = filename_base + str(j) + ".jpg"
+
+    for j in vals:
+        matches = list(images_dir.glob(f"*_capture_0{j}.jpg"))
+        print(matches)
+        if not matches:
+            print(f"Warning: no file found for capture {j}")
+            continue
+        filename = str(matches[0])
+
         results = model.predict(filename)
-        
+
         for r in results:
             if r.masks is not None:
-                im_bgr = r.plot(masks=True, boxes=False) 
-                
+                im_bgr = r.plot(masks=True, boxes=False)
             else:
                 im_bgr = r.plot()
-            
+
             window_name = f"Prediction for Image {j}"
-            
             cv2.imshow(window_name, im_bgr)
-            cv2.waitKey(0) 
+            cv2.waitKey(0)
             cv2.destroyAllWindows()
         
 def main(do_train):
     global source_dir,YOLO_dir,train_dir,test_dir,untrained_test_dir
-    source_dir = Path("./Cranfield_Image_Dataset")
+    source_dir= Path("./Cranfield_Image_Dataset_Batch_1")
     YOLO_dir = Path("./YOLO")
     train_dir = Path("./YOLO/train")
     test_dir = Path("./YOLO/test")
     untrained_test_dir = Path("./YOLO/untrained_test")
+    create_file_structure()
+    source_dir= Path("./Cranfield_Image_Dataset_Batch_2")
     create_file_structure()
     move_and_update_yaml(source_dir/"data_config.yaml",YOLO_dir)
     if do_train == 1:
