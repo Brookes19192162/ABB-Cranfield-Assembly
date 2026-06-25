@@ -127,8 +127,9 @@ def main(do_train):
     move_and_update_yaml(source_dir/"data_config.yaml",YOLO_dir)
     if do_train == 1:
         yolo_train()
-    yolo_bench(YOLO("./runs/segment/detect5/weights/best.pt"))
-    yolo_bench(YOLO("./runs/obb/orient/weights/best.pt"))
+    else:
+        yolo_bench(YOLO("./runs/segment/detect/weights/best.pt"))
+        yolo_bench(YOLO("./runs/obb/orient/weights/best.pt"))
 
 if __name__ == "__main__":
     import sys

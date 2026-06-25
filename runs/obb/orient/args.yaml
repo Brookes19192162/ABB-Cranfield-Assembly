@@ -106,4 +106,4 @@ auto_augment: randaugment
 erasing: 0.4
 cfg: null
 tracker: botsort.yaml
-save_dir: /Users/adamjacobs/ABB-Cranfield-Assembly/runs/obb/orient
+save_dir: /Users/adamjacobs/ABB-Cranfield-Assembly-2/runs/obb/orient
