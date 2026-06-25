@@ -107,6 +107,19 @@ def generate_frame(window_name,frame_count,display,n_detections,classes):
     cv2.imshow(window_name, display)    
     return display
 
+def get_capture(camera_index: int = 0) -> None:
+    cv2.destroyAllWindows()
+    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+    ret, frame = cap.read()
+        if not ret:
+            break
+        result_seg,n_detections_seg, classes_seg,class_counts_seg,detect_seg = detect_segment(frame)
+        result_obb,n_detections_obb,classes_obb,class_counts_obb,detect_obb = detect_object_orient(frame)
+        display_seg = result_seg.copy()
+        display_obb = result_obb.copy()
+        display_seg = generate_frame("Segment View",frame_count,display_seg,n_detections_seg, class_counts_seg)
+        display_obb = generate_frame("Orient View",frame_count,display_obb,n_detections_obb,class_counts_obb)
+
 def runtime_deltatimer(camera_index: int = 0) -> None:
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
     frame_count = 0
