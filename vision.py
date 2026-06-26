@@ -9,6 +9,13 @@ import numpy as np
 from datetime import date,datetime,time,timedelta
 from collections import Counter
 import math
+import logging
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
+log = logging.getLogger(__name__)
+ 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ 
 
 def detect_segment(frame):
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +39,7 @@ def detect_segment(frame):
                 rect = cv2.minAreaRect(contour_np) 
                 (cx, cy), (w, h), angle = rect # Get the class name for this specific mask index 
                 class_name = classes[idx] if idx < len(classes) else "unknown" 
-                detections_data.append({ "class": class_name, "x": round(cx, 2), "y": round(cy, 2), "angle_deg": round(angle, 2), "box_width": round(w, 2), "box_height": round(h, 2) })
+                detections_data.append({ "class": class_name, "x": cx, "y": cy, "angle_rad": math.radians(angle), "box_width": w, "box_height": h })
             return im_bgr, n_detections,classes,class_counts, detections_data
     return frame, 0, [], [], []
 
@@ -74,7 +81,7 @@ def save_detections(segment_data,orient_data,frame):
         for i, det in enumerate(segment_data, 1):
             f.write(f"[{i}] Class: {det['class']}\n")
             f.write(f"    Center (X, Y): ({det['x']}, {det['y']})\n")
-            f.write(f"    Orientation Angle: {det['angle_deg']}°\n")
+            f.write(f"    Orientation Angle: {det['angle_rad']}\n")
             f.write(f"    Dimensions (W x H): {det['box_width']} x {det['box_height']}\n\n")
            
         f.write("-" * 40 + "\n\n")
@@ -107,18 +114,132 @@ def generate_frame(window_name,frame_count,display,n_detections,classes):
     cv2.imshow(window_name, display)    
     return display
 
-def get_capture(camera_index: int = 0) -> None:
-    cv2.destroyAllWindows()
-    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
-    ret, frame = cap.read()
-        if not ret:
-            break
-        result_seg,n_detections_seg, classes_seg,class_counts_seg,detect_seg = detect_segment(frame)
-        result_obb,n_detections_obb,classes_obb,class_counts_obb,detect_obb = detect_object_orient(frame)
-        display_seg = result_seg.copy()
-        display_obb = result_obb.copy()
-        display_seg = generate_frame("Segment View",frame_count,display_seg,n_detections_seg, class_counts_seg)
-        display_obb = generate_frame("Orient View",frame_count,display_obb,n_detections_obb,class_counts_obb)
+def get_capture(frame) -> None:          # accepts a frame directly
+    # cv2.destroyAllWindows()            # remove — caller manages windows
+    # cap = cv2.VideoCapture(...)        # remove — caller owns the camera
+    # ret, frame = cap.read()           # remove
+    # if not ret: return                # remove
+    result_seg, n_detections_seg, classes_seg, class_counts_seg, detect_seg = detect_segment(frame)
+    result_obb, n_detections_obb, classes_obb, class_counts_obb, detect_obb = detect_object_orient(frame)
+    display_seg = result_seg.copy()
+    display_obb = result_obb.copy()
+    if n_detections_obb > 0 and n_detections_seg > 0:
+        merged = merge_detections(detect_seg, detect_obb)
+        if merged:
+            return 2, merged
+        return 1, None
+    else:
+        return 0, None
+
+def get_first_capture(merged):
+    return merged[0]["x"], merged[0]["y"], merged[0]["angle_rad"]
+
+def merge_detections(seg_detections: list, obb_detections: list,
+                     max_centre_dist: float = 20.0,
+                     obb_position_weight: float = 0.65) -> list:
+    seg_weight = 1.0 - obb_position_weight
+    used_seg   = set()
+    results    = []
+    def _angle_diff_deg(a_rad: float, b_rad: float) -> float:
+        """Smallest signed difference between two angles, in degrees."""
+        diff = math.degrees(a_rad - b_rad)
+        # Normalise to (-90, 90] because a 180° flip is ambiguous for boxes
+        diff = (diff + 90) % 180 - 90
+        return abs(diff)
+ 
+    # ── Pass 1: match each OBB detection to the closest seg detection ──────
+    for obb in obb_detections:
+        best_seg  = None
+        best_dist = float("inf")
+ 
+        for s_idx, seg in enumerate(seg_detections):
+            if s_idx in used_seg:
+                continue
+            if seg["class"] != obb["class"]:
+                continue
+            dist = math.hypot(seg["x"] - obb["x"], seg["y"] - obb["y"])
+            if dist < best_dist:
+                best_dist = dist
+                best_seg  = (s_idx, seg)
+ 
+        if best_seg is not None and best_dist <= max_centre_dist:
+            s_idx, seg = best_seg
+            used_seg.add(s_idx)
+ 
+            # Fused position
+            fused_x = obb["x"] * obb_position_weight + seg["x"] * seg_weight
+            fused_y = obb["y"] * obb_position_weight + seg["y"] * seg_weight
+ 
+            # Angle agreement check
+            angle_diff    = _angle_diff_deg(obb["angle_rad"], seg["angle_rad"])
+            angle_agrees  = angle_diff <= 15.0
+            if not angle_agrees:
+                log.warning(
+                    "Angle mismatch for '%s': OBB=%.2f° seg=%.2f° (diff=%.1f°) "
+                    "— using OBB angle.",
+                    obb["class"],
+                    math.degrees(obb["angle_rad"]),
+                    math.degrees(seg["angle_rad"]),
+                    angle_diff,
+                )
+ 
+            results.append({
+                "class":            obb["class"],
+                "x":                round(fused_x, 2),
+                "y":                round(fused_y, 2),
+                "angle_rad":        round(obb["angle_rad"], 4),
+                "box_width":        seg.get("box_width", 0.0),
+                "box_height":       seg.get("box_height", 0.0),
+                "source":           "fused",
+                "angle_agreement":  angle_agrees,
+            })
+            log.info(
+                "FUSED  '%s'  pixel=(%.1f, %.1f)  angle=%.3f rad  "
+                "centre_dist=%.1f px  angle_diff=%.1f°",
+                obb["class"], fused_x, fused_y, obb["angle_rad"],
+                best_dist, angle_diff,
+            )
+ 
+        else:
+            # OBB detection with no matching seg — trust OBB alone
+            if best_dist != float("inf"):
+                log.warning(
+                    "No seg match for OBB '%s' (closest dist=%.1f px > %.1f px threshold) "
+                    "— using OBB only.",
+                    obb["class"], best_dist, max_centre_dist,
+                )
+            results.append({
+                "class":           obb["class"],
+                "x":               round(obb["x"], 2),
+                "y":               round(obb["y"], 2),
+                "angle_rad":       round(obb["angle_rad"], 4),
+                "box_width":       0.0,
+                "box_height":      0.0,
+                "source":          "obb_only",
+                "angle_agreement": None,
+            })
+ 
+    # ── Pass 2: seg detections with no OBB match (seg gives shape, not angle) ─
+    for s_idx, seg in enumerate(seg_detections):
+        if s_idx in used_seg:
+            continue
+        log.warning(
+            "No OBB match for seg '%s' at (%.1f, %.1f) — using seg centre, "
+            "seg angle (less reliable).",
+            seg["class"], seg["x"], seg["y"],
+        )
+        results.append({
+            "class":           seg["class"],
+            "x":               seg["x"],
+            "y":               seg["y"],
+            "angle_rad":       seg["angle_rad"],
+            "box_width":       seg.get("box_width", 0.0),
+            "box_height":      seg.get("box_height", 0.0),
+            "source":          "seg_only",
+            "angle_agreement": None,
+        })
+ 
+    return results
 
 def runtime_deltatimer(camera_index: int = 0) -> None:
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)

@@ -56,6 +56,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool):
         # 4. Fire up the execution sequence for both arms
         log.info("Starting Dual-Arm RAPID program execution...")
         client.start_rapid_program()
+        client.start_rapid_program()
         
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")
