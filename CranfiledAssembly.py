@@ -2,12 +2,48 @@ import argparse
 import sys
 import time
 import logging
+import json
+import os
 
 import cv2
 import numpy as np
 
 from ABB_RWS_Client import ABBRWSClient
 import vision  # Import your vision processing pipeline
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+def load_calibration(arm: str) -> dict:
+    """Load calibration JSON for the given arm ('Left' or 'Right')."""
+    path = os.path.join(BASE_DIR, f"calibration_{arm}.json")
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"Calibration file not found: {path}")
+    with open(path, "r") as f:
+        calib = json.load(f)
+        
+    # Expect components of the 2x3 affine transformation matrix
+    required = {"M00", "M01", "M02", "M10", "M11", "M12"}
+    missing = required - calib.keys()
+    if missing:
+        raise ValueError(f"Calibration file {path} is missing keys: {missing}")
+        
+    log.info(
+        "Loaded 2D Affine calibration for %s arm:\n"
+        "  Row 1 (X_robot) = [%.6f, %.6f, %.2f]\n"
+        "  Row 2 (Y_robot) = [%.6f, %.6f, %.2f]",
+        arm, calib["M00"], calib["M01"], calib["M02"],
+        calib["M10"], calib["M11"], calib["M12"]
+    )
+    return calib
+
+def pixel_to_robot(px: float, py: float, calib: dict) -> tuple[float, float]:
+    """
+    Convert pixel coordinates to robot mm coordinates using a 2D affine matrix.
+    Accounts for scaling, translation, and rotational camera misalignment.
+    """
+    robot_x = (calib["M00"] * px) + (calib["M01"] * py) + calib["M02"]
+    robot_y = (calib["M10"] * px) + (calib["M11"] * py) + calib["M12"]
+    return round(robot_x, 2), round(robot_y, 2)
 
 TASKS_RESET = {
     "LEFT":  {"task_name": "T_ROB_L", "module_file": "SimpleMoveLeft.mod",   "module_name": "SimpleLeft"},
@@ -28,20 +64,31 @@ log = logging.getLogger(__name__)
 def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool):
     client = ABBRWSClient(robot_ip)
     cap = None
-    
+
+    # Load calibration for the right arm (used for pick & place targets)
+    try:
+        calib_right = load_calibration("Right")
+    except (FileNotFoundError, ValueError) as e:
+        log.error("Calibration error: %s", e)
+        sys.exit(1)
+
     if dry_run:
         log.info("Dry run enabled. Vision only, skipping robot commands.")
         cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
         if not cap.isOpened():
             log.error("Cannot open camera %d for dry run evaluation", camera_index)
             sys.exit(1)
-            
+
         ret, frame = cap.read()
         if ret:
             status, targets = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
             if status == 2:
-                x1, y1, rad1, x2, y2, rad2 = vision.get_pick_and_place_coordinates(targets)
-                log.info(f"[Dry Run] Targets found! Pick: ({x1}, {y1}), Place: ({x2}, {y2})")
+                x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(targets)
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right)
+                log.info(f"[Dry Run] Targets found!")
+                log.info(f"  Pick:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm")
+                log.info(f"  Place: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm")
             else:
                 log.info(f"[Dry Run] Objects missing or partial detection matches. Status code: {status}")
         cap.release()
@@ -69,28 +116,44 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
                 log.error("Failed to read frame from camera.")
                 sys.exit(1)
             
-            status, merged_data = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
+            status, merged_data = vision.get_first_pick_and_place(frame, 'pivot pendulum hole', 'square peg hole')
             if status == 2 and merged_data:
-                x1, y1, rad1, x2, y2, rad2 = vision.get_pick_and_place_coordinates(merged_data)
-                
-                log.info(f"Pick Target detected: X={x1}, Y={y1}, Angle(rad)={rad1}")
-                log.info(f"Place Target detected: X={x2}, Y={y2}, Angle(rad)={rad2}")
+                x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
+
+                # Removed manual negation (-y1_px) because the Affine Matrix inherently
+                # computes and captures any coordinate flip or mirror requirements automatically.
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right)
+
+                log.info(f"Pick Target:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm  angle={rad1:.4f} rad")
+                log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
+
                 right_task = target_tasks["RIGHT"]["task_name"]
                 right_module = target_tasks["RIGHT"]["module_name"]
-                
+
                 pick_pose_str = f"[[{x1},{y1},0],[1,0,0,0]]"
                 place_pose_str = f"[[{x2},{y2},0],[1,0,0,0]]"
-        client.set_motors_on()
+                
         client.request_mastership()
+        client.set_motors_on()
         for side, config in target_tasks.items():
             log.info(f"Configuring {side} Arm ({config['task_name']})...")
+            
+            # Upload local RAPID files to the controller
             client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
+            
+            # Unload old module memory spaces and bind updated module tracks
             client.unload_module(config['task_name'], config['module_name'])
             client.load_module(config['task_name'], config['module_file'])
-        client.reset_program_pointer()
             
+        client.reset_program_pointer()
+        log.info('Setting targets')
+        client.release_mastership()
+        client.set_target('R','pick',x1, y1, 50)
+        client.set_target('R','place',x2, y2, 50)
         # 6. Run the assembly program on the physical controller
         log.info("Starting Dual-Arm RAPID program execution...")
+        client.request_mastership()
         client.start_rapid_program()
         
     except Exception as e:

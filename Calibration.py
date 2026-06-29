@@ -38,42 +38,44 @@ def _get_obb_model() -> YOLO:
 
 def solve_calibration(robot_pts, pixel_pts):
     """
-    Least-squares fit between robot (mm) and pixel coordinates.
- 
-    Parameters
-    ----------
-    robot_pts : list[(robot_x_mm, robot_y_mm)]
-    pixel_pts : list[(pixel_x, pixel_y)]
- 
-    Returns
-    -------
-    dict with ORIGIN_X_MM, ORIGIN_Y_MM, MM_PER_PIXEL_X, MM_PER_PIXEL_Y
+    Finds the 2D affine transformation matrix using a direct least-squares solver.
+    Maps: X_robot = M00*px + M01*py + M02
+          Y_robot = M10*px + M11*py + M12
     """
     robot_pts = np.array(robot_pts, dtype=float)
     pixel_pts = np.array(pixel_pts, dtype=float)
  
-    if len(robot_pts) < 2:
-        raise ValueError("Need at least 2 calibration points.")
+    if len(robot_pts) < 3:
+        raise ValueError("Affine transformation requires at least 3 calibration points.")
  
-    Sx, Ox = np.polyfit(pixel_pts[:, 0], robot_pts[:, 0], 1)
-    Sy, Oy = np.polyfit(pixel_pts[:, 1], robot_pts[:, 1], 1)
+    # Build design matrix A for the system: A * X = B
+    # Each row in A looks like: [px, py, 1]
+    num_pts = len(pixel_pts)
+    A = np.hstack([pixel_pts, np.ones((num_pts, 1))])
+    
+    # Target vectors for Robot X and Robot Y
+    B_x = robot_pts[:, 0]
+    B_y = robot_pts[:, 1]
+    
+    # Solve for the coefficients directly using least-squares
+    row_x, _, _, _ = np.linalg.lstsq(A, B_x, rcond=None)
+    row_y, _, _, _ = np.linalg.lstsq(A, B_y, rcond=None)
  
     result = {
-        "ORIGIN_X_MM":    round(Ox, 2),
-        "ORIGIN_Y_MM":    round(Oy, 2),
-        "MM_PER_PIXEL_X": round(Sx, 4),
-        "MM_PER_PIXEL_Y": round(Sy, 4),
+        "M00": float(row_x[0]), "M01": float(row_x[1]), "M02": float(row_x[2]),
+        "M10": float(row_y[0]), "M11": float(row_y[1]), "M12": float(row_y[2])
     }
  
     log.info("─" * 50)
-    log.info("Calibration result — paste these into robot_pick_controller.py:")
+    log.info("Direct Affine Calibration Matrix elements:")
     for k, v in result.items():
-        log.info("  %-20s = %s", k, v)
+        log.info("  %-5s = %.6f", k, v)
     log.info("─" * 50)
  
+    # Calculate and print residuals to guarantee mathematical fit
     for i, (rp, pp) in enumerate(zip(robot_pts, pixel_pts)):
-        pred_x = Ox + pp[0] * Sx
-        pred_y = Oy + pp[1] * Sy
+        pred_x = result["M00"] * pp[0] + result["M01"] * pp[1] + result["M02"]
+        pred_y = result["M10"] * pp[0] + result["M11"] * pp[1] + result["M12"]
         log.info("  Point %d residual  ΔX=%.2f mm  ΔY=%.2f mm",
                  i, pred_x - rp[0], pred_y - rp[1])
  
@@ -199,11 +201,11 @@ def run_calibration_wizard(camera_index: int = 0,arm: str = "None"):
     cv2.destroyAllWindows()
  
     if len(robot_pts) >= 2:
-        solve_calibration(robot_pts, pixel_pts)
+        calib_result = solve_calibration(robot_pts, pixel_pts
         output_path = f"calibration_{arm}.json"
         import json
         with open(output_path, "w") as f:
-            json.dump(result, f, indent=2)
+            json.dump(calib_result, f, indent=2)
         print(f"Saved {arm} arm calibration to {output_path}")
     else:
         print("Not enough points collected — calibration aborted.")

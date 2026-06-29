@@ -109,7 +109,7 @@ class ABBRWSClient:
         r.raise_for_status()
         print("[✓] RAPID Execution started for active tasks")
 
-    def set_pick_target(self, arm, x, y, z):
+    def set_target(self, arm, mode, x, y, z):
         """
         Sets the pick target for a specified YuMi arm.
         :param arm: 'L' or 'left' for Left arm, 'R' or 'right' for Right arm.
@@ -119,13 +119,15 @@ class ABBRWSClient:
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
             orient = "[0, 1, 0, 0]"          # Straight down for Right Arm
-            cf = "[1, 2, -2, 4]"             # Calib data (update from FlexPendant if needed)
+            cf = "[1, 2, -2, 4]" 
+            mod_arm = "Right"            # Calib data (update from FlexPendant if needed)
         elif arm_upper in ['L', 'LEFT']:
             task = "T_ROB_L"
             orient = "[0, 1, 0, 0]"          # NOTE: Verify on FlexPendant! Left arm 
                                             # often uses [0, 1, 0, 0] or [1, 0, 0, 0] 
                                             # depending on your tool frame (e.g. SmartGripper)
-            cf = "[0, -1, 1, 4]"             # Calib data for Left Arm (update from FlexPendant)
+            cf = "[0, -1, 1, 4]"  
+            mod_arm = "Left"            # Calib data for Left Arm (update from FlexPendant)
         else:
             raise ValueError("Invalid arm specified. Use 'L' or 'R'.")
 
@@ -137,7 +139,7 @@ class ABBRWSClient:
             f"[{-109},{extax},{extax},{extax},{extax},{extax}]]"
         )
 
-        url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/PickModule/pick_target"
+        url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/PickAndPlace{mod_arm}/{mode}_target"
 
         print(f"Writing {task} target value: {value_str}")
         
@@ -149,7 +151,7 @@ class ABBRWSClient:
                 headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
             r.raise_for_status()
-            print(f"[✓] {task} pick target updated successfully")
+            print(f"[✓] {task} {mode} target updated successfully")
         finally:
             self.release_mastership()
 
