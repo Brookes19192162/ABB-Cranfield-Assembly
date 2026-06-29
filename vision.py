@@ -134,6 +134,38 @@ def get_capture(frame) -> None:          # accepts a frame directly
 def get_first_capture(merged):
     return merged[0]["x"], merged[0]["y"], merged[0]["angle_rad"]
 
+def get_first_pick_and_place(frame, pick_class: str, place_class: str):
+    """
+    Runs both segmentation and OBB pipelines, merges them, 
+    and verifies if both the pick target and place target are present.
+    """
+    status, merged = get_capture(frame)
+    if status != 2 or not merged:
+        return 0, None
+        
+    pick_target = None
+    place_target = None
+    
+    for item in merged:
+        if item["class"] == pick_class and not pick_target:
+            pick_target = item
+        elif item["class"] == place_class and not place_target:
+            place_target = item
+            
+    if pick_target and place_target:
+        return 2, (pick_target, place_target)
+    return 1, None
+
+def get_pick_and_place_coordinates(targets_tuple):
+    """
+    Extracts and unpacks coordinates from the matched target items.
+    """
+    pick, place = targets_tuple
+    return (
+        pick["x"], pick["y"], pick["angle_rad"],
+        place["x"], place["y"], place["angle_rad"]
+    )
+
 def merge_detections(seg_detections: list, obb_detections: list,
                      max_centre_dist: float = 20.0,
                      obb_position_weight: float = 0.65) -> list:

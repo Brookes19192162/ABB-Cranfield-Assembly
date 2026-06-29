@@ -1,3 +1,0 @@
-=== SEGMENTATION DETECTION RESULTS ===
-[1] Class: completed assembly
-    Center (X, Y): (277.68, 401.3)

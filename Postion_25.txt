@@ -1,0 +1,67 @@
+=== SEGMENTATION DETECTION RESULTS ===
+[1] Class: base
+    Center (X, Y): (281.5, 341.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 103.0 x 119.0
+
+[2] Class: Pivot base hole
+    Center (X, Y): (285.5, 331.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 19.0 x 23.0
+
+[3] Class: circle peg hole
+    Center (X, Y): (243.5, 363.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 19.0 x 19.0
+
+[4] Class: square peg hole
+    Center (X, Y): (267.5, 305.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 15.0 x 19.0
+
+[5] Class: square peg hole
+    Center (X, Y): (311.5, 309.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 15.0 x 19.0
+
+[6] Class: circle peg hole
+    Center (X, Y): (315.5, 367.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 19.0 x 19.0
+
+[7] Class: 7 part assembly
+    Center (X, Y): (447.5, 353.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 135.0 x 123.0
+
+----------------------------------------
+
+=== ORIENTED BOUNDING BOX (OBB) RESULTS ===
+[1] Class: base
+    Center (X, Y): (283.34, 342.20)
+    Orientation Angle (Rad): 0.0440
+
+[2] Class: 7 part assembly
+    Center (X, Y): (451.92, 349.54)
+    Orientation Angle (Rad): 0.1255
+
+[3] Class: square peg hole
+    Center (X, Y): (266.78, 305.88)
+    Orientation Angle (Rad): 0.0587
+
+[4] Class: square peg hole
+    Center (X, Y): (311.92, 308.35)
+    Orientation Angle (Rad): 0.0584
+
+[5] Class: circle peg hole
+    Center (X, Y): (317.72, 368.23)
+    Orientation Angle (Rad): 0.2446
+
+[6] Class: Pivot base hole
+    Center (X, Y): (286.00, 331.97)
+    Orientation Angle (Rad): 0.0817
+
+[7] Class: circle peg hole
+    Center (X, Y): (245.60, 363.61)
+    Orientation Angle (Rad): 0.1767
+
