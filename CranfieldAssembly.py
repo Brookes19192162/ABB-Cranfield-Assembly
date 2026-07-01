@@ -14,36 +14,40 @@ import vision  # Import your vision processing pipeline
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def load_calibration(arm: str) -> dict:
-    """Load calibration JSON for the given arm ('Left' or 'Right')."""
+    """Load calibration JSON for the given arm ('Left' or 'Right') expecting a Homography Matrix."""
     path = os.path.join(BASE_DIR, f"calibration_{arm}.json")
     if not os.path.exists(path):
         raise FileNotFoundError(f"Calibration file not found: {path}")
     with open(path, "r") as f:
         calib = json.load(f)
         
-    # Expect components of the 2x3 affine transformation matrix
-    required = {"M00", "M01", "M02", "M10", "M11", "M12"}
-    missing = required - calib.keys()
-    if missing:
-        raise ValueError(f"Calibration file {path} is missing keys: {missing}")
+    # Check for the 3x3 homography matrix key instead of affine keys
+    if "H" not in calib:
+        raise ValueError(f"Calibration file {path} is missing the 'H' matrix key. Please re-run calibration.")
         
-    log.info(
-        "Loaded 2D Affine calibration for %s arm:\n"
-        "  Row 1 (X_robot) = [%.6f, %.6f, %.2f]\n"
-        "  Row 2 (Y_robot) = [%.6f, %.6f, %.2f]",
-        arm, calib["M00"], calib["M01"], calib["M02"],
-        calib["M10"], calib["M11"], calib["M12"]
-    )
+    # Convert the loaded list back into a properly typed NumPy array for OpenCV
+    calib["H_matrix"] = np.array(calib["H"], dtype=np.float32)
+    
+    log.info(f"Loaded 3x3 Homography perspective calibration for {arm} arm.")
     return calib
 
 def pixel_to_robot(px: float, py: float, calib: dict) -> tuple[float, float]:
     """
-    Convert pixel coordinates to robot mm coordinates using a 2D affine matrix.
-    Accounts for scaling, translation, and rotational camera misalignment.
+    Convert pixel coordinates to robot mm coordinates using a 3x3 Perspective Homography matrix.
+    Accounts for camera tilt, perspective warp, scaling, translation, and rotation.
     """
-    robot_x = (calib["M00"] * px) + (calib["M01"] * py) + calib["M02"]
-    robot_y = (calib["M10"] * px) + (calib["M11"] * py) + calib["M12"]
-    return round(robot_x, 2), round(robot_y, 2)
+    # cv2.perspectiveTransform expects an array of shape (N, 1, 2)
+    pixel_point = np.array([[[px, py]]], dtype=np.float32)
+    
+    # Perform the perspective projection mapping
+    robot_point = cv2.perspectiveTransform(pixel_point, calib["H_matrix"])
+    
+    # Extract calculated X and Y coordinates
+    robot_x = robot_point[0][0][0]
+    robot_y = robot_point[0][0][1]
+    
+    return round(float(robot_x), 2), round(float(robot_y), 2)
+
 
 TASKS_RESET = {
     "LEFT":  {"task_name": "T_ROB_L", "module_file": "SimpleMoveLeft.mod",   "module_name": "SimpleLeft"},

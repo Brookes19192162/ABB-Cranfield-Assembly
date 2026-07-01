@@ -38,48 +38,33 @@ def _get_obb_model() -> YOLO:
 
 def solve_calibration(robot_pts, pixel_pts):
     """
-    Finds the 2D affine transformation matrix using a direct least-squares solver.
-    Maps: X_robot = M00*px + M01*py + M02
-          Y_robot = M10*px + M11*py + M12
+    Finds a 3x3 Perspective Homography matrix instead of an Affine matrix.
+    Maps tilted camera pixels directly to a flat robot plane.
     """
-    robot_pts = np.array(robot_pts, dtype=float)
-    pixel_pts = np.array(pixel_pts, dtype=float)
+    robot_pts = np.array(robot_pts, dtype=np.float32)
+    pixel_pts = np.array(pixel_pts, dtype=np.float32)
  
-    if len(robot_pts) < 3:
-        raise ValueError("Affine transformation requires at least 3 calibration points.")
+    if len(robot_pts) < 4:
+        raise ValueError("Homography requires at least 4 calibration points.")
  
-    # Build design matrix A for the system: A * X = B
-    # Each row in A looks like: [px, py, 1]
-    num_pts = len(pixel_pts)
-    A = np.hstack([pixel_pts, np.ones((num_pts, 1))])
-    
-    # Target vectors for Robot X and Robot Y
-    B_x = robot_pts[:, 0]
-    B_y = robot_pts[:, 1]
-    
-    # Solve for the coefficients directly using least-squares
-    row_x, _, _, _ = np.linalg.lstsq(A, B_x, rcond=None)
-    row_y, _, _, _ = np.linalg.lstsq(A, B_y, rcond=None)
- 
-    result = {
-        "M00": float(row_x[0]), "M01": float(row_x[1]), "M02": float(row_x[2]),
-        "M10": float(row_y[0]), "M11": float(row_y[1]), "M12": float(row_y[2])
-    }
+    # cv2.RANSAC automatically filters out human typos or bad detection frames
+    H, mask = cv2.findHomography(pixel_pts, robot_pts, cv2.RANSAC, 3.0)
  
     log.info("─" * 50)
-    log.info("Direct Affine Calibration Matrix elements:")
-    for k, v in result.items():
-        log.info("  %-5s = %.6f", k, v)
+    log.info("Homography Matrix calculated successfully.")
     log.info("─" * 50)
  
-    # Calculate and print residuals to guarantee mathematical fit
+    # Calculate and display the new residuals using the perspective transform
     for i, (rp, pp) in enumerate(zip(robot_pts, pixel_pts)):
-        pred_x = result["M00"] * pp[0] + result["M01"] * pp[1] + result["M02"]
-        pred_y = result["M10"] * pp[0] + result["M11"] * pp[1] + result["M12"]
+        # Format point for perspective transform: shape (1, 1, 2)
+        pt = np.array([[pp]], dtype=np.float32)
+        pred = cv2.perspectiveTransform(pt, H)[0][0]
+        
         log.info("  Point %d residual  ΔX=%.2f mm  ΔY=%.2f mm",
-                 i, pred_x - rp[0], pred_y - rp[1])
+                 i, pred[0] - rp[0], pred[1] - rp[1])
  
-    return result
+    # Return the matrix flattened or as a dictionary for your JSON saver
+    return {"H": H.tolist()}
  
  
 def run_calibration_wizard(camera_index: int = 0,arm: str = "None"):
