@@ -51,7 +51,7 @@ TASKS_RESET = {
 }
 
 TASKS_MAIN = {
-    "LEFT":  {"task_name": "T_ROB_L", "module_file": "SimpleMoveLeft.mod",   "module_name": "SimpleLeft"},
+    "LEFT":  {"task_name": "T_ROB_L", "module_file": "PickAndPlaceLeft.mod",   "module_name": "PickAndPlaceLeft"},
     "RIGHT": {"task_name": "T_ROB_R", "module_file": "PickAndPlaceRight.mod", "module_name": "PickAndPlaceRight"}
 }
  
@@ -61,13 +61,17 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool):
+def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,pick_place: str):
+    if pick_place != "N" and pick_place != "R" and pick_place != "L":
+        print("No arm selected in pick place mode, program terminating")
+        return 
     client = ABBRWSClient(robot_ip)
     cap = None
 
     # Load calibration for the right arm (used for pick & place targets)
     try:
         calib_right = load_calibration("Right")
+        calib_left = load_calibration("Left")
     except (FileNotFoundError, ValueError) as e:
         log.error("Calibration error: %s", e)
         sys.exit(1)
@@ -94,12 +98,30 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
         cap.release()
         return
     
-    target_tasks = TASKS_RESET if reset_mode else TASKS_MAIN
+    target_tasks = {}
+
+    if pick_place == "N":
+        # Both arms do the same thing based on reset_mode
+        if reset_mode:
+            target_tasks["LEFT"]  = TASKS_RESET["LEFT"]
+            target_tasks["RIGHT"] = TASKS_RESET["RIGHT"]
+        else:
+            target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
+            target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
+
+    elif pick_place == "R":
+        # Left arm takes RESET (Simple Move), Right arm takes MAIN (Pick and Place)
+        target_tasks["LEFT"]  = TASKS_RESET["LEFT"]
+        target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
+
+    else:
+        # Reverse of "R": Left arm takes MAIN, Right arm takes RESET
+        target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
+        target_tasks["RIGHT"] = TASKS_RESET["RIGHT"]
 
     if reset_mode:
-        log.info("Reset arms to home defaults, no other task, camera not required")
-    else:
-        log.info("Running full assembly operation")
+        log.info("Reset arms to home defaults, camera not required")
+    elif pick_place != "N":
         log.info("Opening camera index %d …", camera_index)
         cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
         if not cap.isOpened():
@@ -119,21 +141,20 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
             status, merged_data = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
             if status == 2 and merged_data:
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
-
-                # Removed manual negation (-y1_px) because the Affine Matrix inherently
-                # computes and captures any coordinate flip or mirror requirements automatically.
-                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right)
-                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right)
+                calib = calib_right if pick_place == "R" else calib_left
+                arm = "RIGHT" if pick_place == "R" else "LEFT"
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib)
 
                 log.info(f"Pick Target:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm  angle={rad1:.4f} rad")
                 log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
 
-                right_task = target_tasks["LEFT"]["task_name"]
-                right_module = target_tasks["LEFT"]["module_name"]
+                right_task = target_tasks[arm]["task_name"]
+                right_module = target_tasks[arm]["module_name"]
 
                 pick_pose_str = f"[[{x1},{y1},0],[1,0,0,0]]"
                 place_pose_str = f"[[{x2},{y2},0],[1,0,0,0]]"
-                
+            
         client.request_mastership()
         client.set_motors_on()
         for side, config in target_tasks.items():
@@ -149,9 +170,12 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
         client.reset_program_pointer()
         log.info('Setting targets')
         client.release_mastership()
-        client.set_target('R','pick',x1, y1, 50)
-        client.set_target('R','place',x2, y2, 55)
+        
+        if pick_place != "N" and not reset_mode:
+            client.set_target(pick_place,'pick',x1, y1, 50)
+            client.set_target(pick_place,'place',x2, y2, 55)
         # 6. Run the assembly program on the physical controller
+        
         log.info("Starting Dual-Arm RAPID program execution...")
         client.request_mastership()
         client.start_rapid_program()
@@ -169,14 +193,10 @@ def main():
     parser.add_argument("--robot-ip",  default="192.168.125.1", help="IP address of the ABB robot service port")
     parser.add_argument("--camera",    type=int, default=0, help="OpenCV camera index (default 0)")
     parser.add_argument("--dry-run",   action="store_true", help="Run vision only, do not move the robot")
-    parser.add_argument("--calibrate", action="store_true", help="Run the interactive calibration wizard")
     parser.add_argument("--reset",     action="store_true", help="Move the arms to the home position")
+    parser.add_argument("--pick_place_test", type=str,default="N", help="Run a single arm pick and place using that specific arm")
     args = parser.parse_args()
- 
-    if args.calibrate:
-        print("Not implemented")
-    else:
-        demo_load(args.robot_ip, args.camera, args.dry_run, args.reset)
+    demo_load(args.robot_ip, args.camera, args.dry_run, args.reset,args.pick_place_test)
 
 if __name__ == "__main__":
     main()

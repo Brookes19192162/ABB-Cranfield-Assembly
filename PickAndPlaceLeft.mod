@@ -1,9 +1,9 @@
 MODULE PickAndPlaceLeft
-    PERS robtarget pick_target := [[512.00,55.00,40.00],[0,1,0,0],[1, 2, -2, 4],[109,9E9,9E9,9E9,9E9,9E9]];
-    PERS robtarget place_target := [[415.00,150.00,50.00],[0,1,0,0],[1, 2, -2, 4],[109,9E9,9E9,9E9,9E9,9E9]];
+    PERS robtarget pick_target := [[512.00,55.00,40.00],[0,1,0,0],[0, -1, 1, 4],[109,9E9,9E9,9E9,9E9,9E9]];
+    PERS robtarget place_target := [[415.00,150.00,50.00],[0,1,0,0],[0, -1, 1, 4],[109,9E9,9E9,9E9,9E9,9E9]];
     CONST num APPROACH_Z := 50;
     VAR speeddata speed := v100;
-    PERS robtarget HOME_POS := [[70,220,150],[0.066,0.842,-0.111,0.523],[0,0,0,4],[101.94,9E9,9E9,9E9,9E9,9E9]];
+    PERS robtarget HOME_POS := [[70,220,150],[0.066,-0.842,-0.111,-0.523],[0,0,0,4],[101.94,9E9,9E9,9E9,9E9,9E9]];
     PERS tooldata tGripper := [TRUE, [[0,0,100],[1,0,0,0]], [1,[0,0,1],[1,0,0,0],0,0,0]];
 
     VAR robtarget p_temp_x;
@@ -70,6 +70,7 @@ MODULE PickAndPlaceLeft
 
     PROC Main()
         ConfL \Off;
+        ConfJ \Off;
         g_Init \Calibrate;
         MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
         Pick_and_Place;

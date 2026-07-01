@@ -35,7 +35,7 @@ MODULE PickAndPlaceRight
         p_temp_y.trans.x := tgt.trans.x;
         MoveL p_temp_x, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_y, spd, z50, tGripper\WObj:=wobj0;
-        Move tgt,      spd, fine, tGripper\WObj:=wobj0;
+        MoveJ tgt,      spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC Pick(speeddata spd)
