@@ -1,9 +1,9 @@
 MODULE PickAndPlaceLeft
-    PERS robtarget pick_target := [[512.00,55.00,40.00],[0,1,0,0],[1, 2, -2, 4],[-109,9E9,9E9,9E9,9E9,9E9]];
-    PERS robtarget place_target := [[415.00,150.00,50.00],[0,1,0,0],[1, 2, -2, 4],[-109,9E9,9E9,9E9,9E9,9E9]];
+    PERS robtarget pick_target := [[512.00,55.00,40.00],[0,1,0,0],[1, 2, -2, 4],[109,9E9,9E9,9E9,9E9,9E9]];
+    PERS robtarget place_target := [[415.00,150.00,50.00],[0,1,0,0],[1, 2, -2, 4],[109,9E9,9E9,9E9,9E9,9E9]];
     CONST num APPROACH_Z := 50;
     VAR speeddata speed := v100;
-    PERS robtarget HOME_POS := [[70,-220,150],[0.066,0.842,-0.111,0.523],[0,0,0,4],[-101.94,9E9,9E9,9E9,9E9,9E9]];
+    PERS robtarget HOME_POS := [[70,220,150],[0.066,0.842,-0.111,0.523],[0,0,0,4],[101.94,9E9,9E9,9E9,9E9,9E9]];
     PERS tooldata tGripper := [TRUE, [[0,0,100],[1,0,0,0]], [1,[0,0,1],[1,0,0,0],0,0,0]];
 
     VAR robtarget p_temp_x;
@@ -22,7 +22,7 @@ MODULE PickAndPlaceLeft
         MoveJ p_temp_x, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_y, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_z, spd, fine, tGripper\WObj:=wobj0;  ! Arrive at correct Z
-        MoveL tgt,      spd, fine, tGripper\WObj:=wobj0;
+        MoveJ tgt,      spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC MoveZYX(robtarget start, robtarget tgt, speeddata spd)
@@ -33,7 +33,7 @@ MODULE PickAndPlaceLeft
         p_temp_y.trans.x := tgt.trans.x;
         MoveL p_temp_x, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_y, spd, z50, tGripper\WObj:=wobj0;
-        MoveL tgt,      spd, fine, tGripper\WObj:=wobj0;
+        MoveJ tgt,      spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC Pick(speeddata spd)
@@ -46,8 +46,6 @@ MODULE PickAndPlaceLeft
     ENDPROC
 
     PROC Place(speeddata spd)
-        g_GripIn;
-        !WaitTime 0.5;
         MoveL place_target, spd, fine, tGripper\WObj:=wobj0;
         g_GripOut;
         !WaitTime 0.5;

@@ -2,6 +2,7 @@ import requests
 from requests.auth import HTTPDigestAuth
 import time
 import re
+import xml.etree.ElementTree as ET
 
 class ABBRWSClient:
     def __init__(self, robot_ip="192.168.125.1"):
@@ -40,13 +41,52 @@ class ABBRWSClient:
         r.raise_for_status()
         print(f"[✓] File uploaded → $HOME/{remote_filename}")
 
-    def unload_module(self, task: str, module_name: str):
-        r = self.session.post(f"{self.base_url}/rw/rapid/tasks/{task}?action=unloadmod",
-                              data={"module": module_name},
-                              headers={"Content-Type": "application/x-www-form-urlencoded"})
-        if r.status_code not in (200, 204, 400):
-            r.raise_for_status()
-        print(f"[✓] Unloaded '{module_name}' from '{task}'")
+    def unload_all_modules(self, task: str):
+        print("Unloading current modules")
+        modules_url = f"{self.base_url}/rw/rapid/modules?task={task}"
+        r = self.session.get(modules_url)
+        r.raise_for_status()
+        try:
+            root = ET.fromstring(r.text)
+        except ET.ParseError as e:
+            print(f"[✗] Failed to parse XML response from controller: {e}")
+            return
+        modules_to_unload = []
+        for li in root.iter('{http://www.w3.org/1999/xhtml}li'):
+            if li.get('class') == 'rap-module-info-li':
+                name_span = li.find(".//{http://www.w3.org/1999/xhtml}span[@class='name']")
+                type_span = li.find(".//{http://www.w3.org/1999/xhtml}span[@class='type']")
+                
+                if name_span is not None and type_span is not None:
+                    mod_name = name_span.text
+                    mod_type = type_span.text
+                    
+                    # CRITICAL: Only clear Program Modules (ProgMod). 
+                    # Wiping System Modules (SysMod) like BASE or user will crash the RAPID task state.
+                    if mod_type == "ProgMod":
+                        modules_to_unload.append(mod_name)
+
+        if not modules_to_unload:
+            print(f"[-] No user program modules found to unload in task '{task}'.")
+            return
+        try:
+            for module_name in modules_to_unload:
+                unload_url = f"{self.base_url}/rw/rapid/tasks/{task}?action=unloadmod"
+                
+                unload_res = self.session.post(
+                    unload_url,
+                    data={"module": module_name}
+                )
+                
+                if unload_res.status_code in (200, 204):
+                    print(f"[✓] Dynamically wiped '{module_name}' from '{task}'")
+                else:
+                    print(f"[✗] Couldn't unload '{module_name}'. Status: {unload_res.status_code}")
+
+            print(f"[*] Found {len(modules_to_unload)} program modules to clear: {modules_to_unload}")
+        except:
+            print(f"[✗] Couldn't unload any modules.")
+            raise Exception
 
     def load_module(self, task: str, remote_filename: str):
         r = self.session.post(f"{self.base_url}/rw/rapid/tasks/{task}?action=loadmod",
@@ -119,15 +159,17 @@ class ABBRWSClient:
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
             orient = "[0, 1, 0, 0]"          # Straight down for Right Arm
-            cf = "[1, 2, -2, 4]" 
-            mod_arm = "Right"            # Calib data (update from FlexPendant if needed)
+            cf = "[1, 2, -2, 3]" 
+            mod_arm = "Right"     
+            ex = -109       # Calib data (update from FlexPendant if needed)
         elif arm_upper in ['L', 'LEFT']:
             task = "T_ROB_L"
-            orient = "[0, 1, 0, 0]"          # NOTE: Verify on FlexPendant! Left arm 
+            orient = "[0, 1, 0, 0]"          # NOTE: Verify on FlexPendant!Left arm 
                                             # often uses [0, 1, 0, 0] or [1, 0, 0, 0] 
                                             # depending on your tool frame (e.g. SmartGripper)
             cf = "[0, -1, 1, 4]"  
-            mod_arm = "Left"            # Calib data for Left Arm (update from FlexPendant)
+            mod_arm = "Left"
+            ex = 109            # Calib data for Left Arm (update from FlexPendant)
         else:
             raise ValueError("Invalid arm specified. Use 'L' or 'R'.")
 
@@ -136,7 +178,7 @@ class ABBRWSClient:
             f"[[{x:.2f},{y:.2f},{z:.2f}],"
             f"{orient},"
             f"{cf},"
-            f"[{-109},{extax},{extax},{extax},{extax},{extax}]]"
+            f"[{ex},{extax},{extax},{extax},{extax},{extax}]]"
         )
 
         url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/PickAndPlace{mod_arm}/{mode}_target"

@@ -8,11 +8,13 @@ MODULE PickAndPlaceRight
 
     VAR robtarget p_temp_x;
     VAR robtarget p_temp_y;
+    VAR robtarget p_temp_z;
     VAR robtarget approach_pos;
     VAR robtarget last_pos;
+    VAR robtarget pSolvedTarget;
+    VAR jointtarget jTemp;
 
     PROC MoveXYZ(robtarget start, robtarget tgt, speeddata spd)
-        VAR robtarget p_temp_z;
         p_temp_x := start;
         p_temp_x.trans.x := tgt.trans.x;
         p_temp_y := p_temp_x;
@@ -22,7 +24,7 @@ MODULE PickAndPlaceRight
         MoveJ p_temp_x, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_y, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_z, spd, fine, tGripper\WObj:=wobj0;  ! Arrive at correct Z
-        MoveL tgt,      spd, fine, tGripper\WObj:=wobj0;
+        MoveJ tgt,      spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC MoveZYX(robtarget start, robtarget tgt, speeddata spd)
@@ -33,7 +35,7 @@ MODULE PickAndPlaceRight
         p_temp_y.trans.x := tgt.trans.x;
         MoveL p_temp_x, spd, z50, tGripper\WObj:=wobj0;
         MoveL p_temp_y, spd, z50, tGripper\WObj:=wobj0;
-        MoveL tgt,      spd, fine, tGripper\WObj:=wobj0;
+        Move tgt,      spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC Pick(speeddata spd)
@@ -46,7 +48,6 @@ MODULE PickAndPlaceRight
     ENDPROC
 
     PROC Place(speeddata spd)
-        g_GripIn;
         !WaitTime 0.5;
         MoveL place_target, spd, fine, tGripper\WObj:=wobj0;
         g_GripOut;
@@ -72,6 +73,7 @@ MODULE PickAndPlaceRight
 
     PROC Main()
         ConfL \Off;
+        ConfJ \Off;
         g_Init \Calibrate;
         MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
         Pick_and_Place;

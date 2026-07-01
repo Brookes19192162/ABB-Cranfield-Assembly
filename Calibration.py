@@ -201,7 +201,7 @@ def run_calibration_wizard(camera_index: int = 0,arm: str = "None"):
     cv2.destroyAllWindows()
  
     if len(robot_pts) >= 2:
-        calib_result = solve_calibration(robot_pts, pixel_pts
+        calib_result = solve_calibration(robot_pts, pixel_pts)
         output_path = f"calibration_{arm}.json"
         import json
         with open(output_path, "w") as f:

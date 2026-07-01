@@ -116,7 +116,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
                 log.error("Failed to read frame from camera.")
                 sys.exit(1)
             
-            status, merged_data = vision.get_first_pick_and_place(frame, 'pivot pendulum hole', 'square peg hole')
+            status, merged_data = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
             if status == 2 and merged_data:
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
 
@@ -128,8 +128,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
                 log.info(f"Pick Target:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm  angle={rad1:.4f} rad")
                 log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
 
-                right_task = target_tasks["RIGHT"]["task_name"]
-                right_module = target_tasks["RIGHT"]["module_name"]
+                right_task = target_tasks["LEFT"]["task_name"]
+                right_module = target_tasks["LEFT"]["module_name"]
 
                 pick_pose_str = f"[[{x1},{y1},0],[1,0,0,0]]"
                 place_pose_str = f"[[{x2},{y2},0],[1,0,0,0]]"
@@ -143,14 +143,14 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool)
             client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
             
             # Unload old module memory spaces and bind updated module tracks
-            client.unload_module(config['task_name'], config['module_name'])
+            client.unload_all_modules(config['task_name'])
             client.load_module(config['task_name'], config['module_file'])
             
         client.reset_program_pointer()
         log.info('Setting targets')
         client.release_mastership()
         client.set_target('R','pick',x1, y1, 50)
-        client.set_target('R','place',x2, y2, 50)
+        client.set_target('R','place',x2, y2, 55)
         # 6. Run the assembly program on the physical controller
         log.info("Starting Dual-Arm RAPID program execution...")
         client.request_mastership()
