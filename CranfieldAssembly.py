@@ -31,7 +31,7 @@ def load_calibration(arm: str) -> dict:
     log.info(f"Loaded 3x3 Homography perspective calibration for {arm} arm.")
     return calib
 
-def pixel_to_robot(px: float, py: float, calib: dict) -> tuple[float, float]:
+def pixel_to_robot(px: float, py: float, calib: dict, x_adjust: float) -> tuple[float, float]:
     """
     Convert pixel coordinates to robot mm coordinates using a 3x3 Perspective Homography matrix.
     Accounts for camera tilt, perspective warp, scaling, translation, and rotation.
@@ -43,8 +43,12 @@ def pixel_to_robot(px: float, py: float, calib: dict) -> tuple[float, float]:
     robot_point = cv2.perspectiveTransform(pixel_point, calib["H_matrix"])
     
     # Extract calculated X and Y coordinates
+
     robot_x = robot_point[0][0][0]
-    robot_y = robot_point[0][0][1]
+    print(robot_x)
+    robot_x = robot_x + x_adjust
+    print(robot_x)
+    robot_y = robot_point[0][0][1] 
     
     return round(float(robot_x), 2), round(float(robot_y), 2)
 
@@ -66,7 +70,7 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,pick_place: str):
-    if pick_place != "N" and pick_place != "R" and pick_place != "L":
+    if pick_place not in ["N","L","R","D"]:
         print("No arm selected in pick place mode, program terminating")
         return 
     client = ABBRWSClient(robot_ip)
@@ -92,8 +96,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
             status, targets = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
             if status == 2:
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(targets)
-                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right)
-                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right)
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right,0)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right,5)
                 log.info(f"[Dry Run] Targets found!")
                 log.info(f"  Pick:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm")
                 log.info(f"  Place: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm")
@@ -103,7 +107,6 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         return
     
     target_tasks = {}
-
     if pick_place == "N":
         # Both arms do the same thing based on reset_mode
         if reset_mode:
@@ -118,7 +121,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         target_tasks["LEFT"]  = TASKS_RESET["LEFT"]
         target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
 
-    else:
+    elif pick_place == "L":
         # Reverse of "R": Left arm takes MAIN, Right arm takes RESET
         target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
         target_tasks["RIGHT"] = TASKS_RESET["RIGHT"]
@@ -147,8 +150,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
                 calib = calib_right if pick_place == "R" else calib_left
                 arm = "RIGHT" if pick_place == "R" else "LEFT"
-                x1, y1 = pixel_to_robot(x1_px, y1_px, calib)
-                x2, y2 = pixel_to_robot(x2_px, y2_px, calib)
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib,0)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib,10)
 
                 log.info(f"Pick Target:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm  angle={rad1:.4f} rad")
                 log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
@@ -158,7 +161,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
 
                 pick_pose_str = f"[[{x1},{y1},0],[1,0,0,0]]"
                 place_pose_str = f"[[{x2},{y2},0],[1,0,0,0]]"
-            
+
         client.request_mastership()
         client.set_motors_on()
         for side, config in target_tasks.items():
@@ -177,7 +180,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         
         if pick_place != "N" and not reset_mode:
             client.set_target(pick_place,'pick',x1, y1, 50)
-            client.set_target(pick_place,'place',x2, y2, 55)
+            client.set_target(pick_place,'place',x2, y2, 50)
         # 6. Run the assembly program on the physical controller
         
         log.info("Starting Dual-Arm RAPID program execution...")

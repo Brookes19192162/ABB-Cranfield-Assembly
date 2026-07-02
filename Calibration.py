@@ -49,19 +49,20 @@ def solve_calibration(robot_pts, pixel_pts):
  
     # cv2.RANSAC automatically filters out human typos or bad detection frames
     H, mask = cv2.findHomography(pixel_pts, robot_pts, cv2.RANSAC, 3.0)
+    inline_mask = mask.ravel()
  
     log.info("─" * 50)
     log.info("Homography Matrix calculated successfully.")
     log.info("─" * 50)
  
-    # Calculate and display the new residuals using the perspective transform
     for i, (rp, pp) in enumerate(zip(robot_pts, pixel_pts)):
-        # Format point for perspective transform: shape (1, 1, 2)
         pt = np.array([[pp]], dtype=np.float32)
         pred = cv2.perspectiveTransform(pt, H)[0][0]
         
-        log.info("  Point %d residual  ΔX=%.2f mm  ΔY=%.2f mm",
-                 i, pred[0] - rp[0], pred[1] - rp[1])
+        status = "INLIER" if inline_mask[i] == 1 else "OUTLIER (IGNORED)"
+        
+        log.info("  Point %d [%s] residual  ΔX=%.2f mm  ΔY=%.2f mm",
+                 i, status, pred[0] - rp[0], pred[1] - rp[1])
  
     # Return the matrix flattened or as a dictionary for your JSON saver
     return {"H": H.tolist()}

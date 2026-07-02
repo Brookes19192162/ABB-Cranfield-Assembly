@@ -40,19 +40,17 @@ MODULE PickAndPlaceRight
 
     PROC Pick(speeddata spd)
         g_GripOut;
-        !WaitTime 0.5;
         MoveL pick_target,  spd, fine, tGripper\WObj:=wobj0;
         g_GripIn;
-        !WaitTime 0.5;
-        MoveL approach_pos, spd, fine, tGripper\WObj:=wobj0;
+        WaitTime 0.5;
+        MoveJ approach_pos, spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC Place(speeddata spd)
-        !WaitTime 0.5;
         MoveL place_target, spd, fine, tGripper\WObj:=wobj0;
         g_GripOut;
-        !WaitTime 0.5;
-        MoveL approach_pos, spd, fine, tGripper\WObj:=wobj0;
+        WaitTime 0.5;
+        MoveJ approach_pos, spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC Pick_and_Place()
