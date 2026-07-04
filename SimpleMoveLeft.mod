@@ -21,7 +21,7 @@ MODULE SimpleLeft
     
     PROC Forward()
         confL \off;
-        MoveL Target_10, v100, fine, tGripper \WObj:=wobj0;
+        MoveJ Target_10, v100, fine, tGripper \WObj:=wobj0;
         Grip_Cycle;
         MoveL Target_20, v100, fine, tGripper \WObj:=wobj0;
         Grip_Cycle;

@@ -172,12 +172,6 @@ def merge_detections(seg_detections: list, obb_detections: list,
     seg_weight = 1.0 - obb_position_weight
     used_seg   = set()
     results    = []
-    def _angle_diff_deg(a_rad: float, b_rad: float) -> float:
-        """Smallest signed difference between two angles, in degrees."""
-        diff = math.degrees(a_rad - b_rad)
-        # Normalise to (-90, 90] because a 180° flip is ambiguous for boxes
-        diff = (diff + 90) % 180 - 90
-        return abs(diff)
  
     # ── Pass 1: match each OBB detection to the closest seg detection ──────
     for obb in obb_detections:
@@ -201,20 +195,6 @@ def merge_detections(seg_detections: list, obb_detections: list,
             # Fused position
             fused_x = obb["x"] * obb_position_weight + seg["x"] * seg_weight
             fused_y = obb["y"] * obb_position_weight + seg["y"] * seg_weight
- 
-            # Angle agreement check
-            angle_diff    = _angle_diff_deg(obb["angle_rad"], seg["angle_rad"])
-            angle_agrees  = angle_diff <= 15.0
-            if not angle_agrees:
-                log.warning(
-                    "Angle mismatch for '%s': OBB=%.2f° seg=%.2f° (diff=%.1f°) "
-                    "— using OBB angle.",
-                    obb["class"],
-                    math.degrees(obb["angle_rad"]),
-                    math.degrees(seg["angle_rad"]),
-                    angle_diff,
-                )
- 
             results.append({
                 "class":            obb["class"],
                 "x":                round(fused_x, 2),
@@ -222,55 +202,13 @@ def merge_detections(seg_detections: list, obb_detections: list,
                 "angle_rad":        round(obb["angle_rad"], 4),
                 "box_width":        seg.get("box_width", 0.0),
                 "box_height":       seg.get("box_height", 0.0),
-                "source":           "fused",
-                "angle_agreement":  angle_agrees,
             })
             log.info(
                 "FUSED  '%s'  pixel=(%.1f, %.1f)  angle=%.3f rad  "
                 "centre_dist=%.1f px  angle_diff=%.1f°",
                 obb["class"], fused_x, fused_y, obb["angle_rad"],
-                best_dist, angle_diff,
+                best_dist, 
             )
- 
-        else:
-            # OBB detection with no matching seg — trust OBB alone
-            if best_dist != float("inf"):
-                log.warning(
-                    "No seg match for OBB '%s' (closest dist=%.1f px > %.1f px threshold) "
-                    "— using OBB only.",
-                    obb["class"], best_dist, max_centre_dist,
-                )
-            results.append({
-                "class":           obb["class"],
-                "x":               round(obb["x"], 2),
-                "y":               round(obb["y"], 2),
-                "angle_rad":       round(obb["angle_rad"], 4),
-                "box_width":       0.0,
-                "box_height":      0.0,
-                "source":          "obb_only",
-                "angle_agreement": None,
-            })
- 
-    # ── Pass 2: seg detections with no OBB match (seg gives shape, not angle) ─
-    for s_idx, seg in enumerate(seg_detections):
-        if s_idx in used_seg:
-            continue
-        log.warning(
-            "No OBB match for seg '%s' at (%.1f, %.1f) — using seg centre, "
-            "seg angle (less reliable).",
-            seg["class"], seg["x"], seg["y"],
-        )
-        results.append({
-            "class":           seg["class"],
-            "x":               seg["x"],
-            "y":               seg["y"],
-            "angle_rad":       seg["angle_rad"],
-            "box_width":       seg.get("box_width", 0.0),
-            "box_height":      seg.get("box_height", 0.0),
-            "source":          "seg_only",
-            "angle_agreement": None,
-        })
- 
     return results
 
 def runtime_deltatimer(camera_index: int = 0) -> None:

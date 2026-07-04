@@ -3,6 +3,7 @@ from requests.auth import HTTPDigestAuth
 import time
 import re
 import xml.etree.ElementTree as ET
+import math
 
 class ABBRWSClient:
     def __init__(self, robot_ip="192.168.125.1"):
@@ -149,22 +150,23 @@ class ABBRWSClient:
         r.raise_for_status()
         print("[✓] RAPID Execution started for active tasks")
 
-    def set_target(self, arm, mode, x, y, z):
+    def set_target(self, arm, mode, x, y, z, a):
         """
         Sets the pick target for a specified YuMi arm.
         :param arm: 'L' or 'left' for Left arm, 'R' or 'right' for Right arm.
         """
         # Normalize arm input
         arm_upper = str(arm).upper()
+        print(a)
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
-            orient = "[0, 1, 0, 0]"          # Straight down for Right Arm
+            orient = f"[0, {-math.cos(a)},{-math.sin(a)}, 0]"          # Straight down for Right Arm
             cf = "[1, 2, -2, 3]" 
             mod_arm = "Right"     
             ex = -109       # Calib data (update from FlexPendant if needed)
         elif arm_upper in ['L', 'LEFT']:
             task = "T_ROB_L"
-            orient = "[0, 1, 0, 0]"          # NOTE: Verify on FlexPendant!Left arm 
+            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"          # NOTE: Verify on FlexPendant!Left arm 
                                             # often uses [0, 1, 0, 0] or [1, 0, 0, 0] 
                                             # depending on your tool frame (e.g. SmartGripper)
             cf = "[0, -1, 1, 4]"  

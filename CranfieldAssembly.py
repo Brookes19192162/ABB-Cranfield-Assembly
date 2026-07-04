@@ -31,7 +31,7 @@ def load_calibration(arm: str) -> dict:
     log.info(f"Loaded 3x3 Homography perspective calibration for {arm} arm.")
     return calib
 
-def pixel_to_robot(px: float, py: float, calib: dict, x_adjust: float) -> tuple[float, float]:
+def pixel_to_robot(px: float, py: float, calib: dict, x_adjust: float, y_adjust: float) -> tuple[float, float]:
     """
     Convert pixel coordinates to robot mm coordinates using a 3x3 Perspective Homography matrix.
     Accounts for camera tilt, perspective warp, scaling, translation, and rotation.
@@ -45,10 +45,8 @@ def pixel_to_robot(px: float, py: float, calib: dict, x_adjust: float) -> tuple[
     # Extract calculated X and Y coordinates
 
     robot_x = robot_point[0][0][0]
-    print(robot_x)
     robot_x = robot_x + x_adjust
-    print(robot_x)
-    robot_y = robot_point[0][0][1] 
+    robot_y = robot_point[0][0][1] + y_adjust
     
     return round(float(robot_x), 2), round(float(robot_y), 2)
 
@@ -96,8 +94,9 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
             status, targets = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
             if status == 2:
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(targets)
-                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right,0)
-                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right,5)
+                y = -5 if pick_place == "R" else 5
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib_right,0,0)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib_right,5,0)
                 log.info(f"[Dry Run] Targets found!")
                 log.info(f"  Pick:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm")
                 log.info(f"  Place: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm")
@@ -161,11 +160,12 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
                 log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
 
             elif status == 2 and merged_data and pick_place == "D":
+                log.info("Getting arms")
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
-                x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0)
-                x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0)
-                x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10)
-                x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10)
+                x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0)
+                x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0)
+                x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5)
+                x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 5,0)
                 home_l_x =70
                 home_l_y = 220
                 home_r_x = 70
@@ -186,6 +186,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
                     target_tasks["RIGHT"] = TASKS_RESET["RIGHT"]
                 log.info(f"Pick Target:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm  angle={rad1:.4f} rad")
                 log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
+            else:
+                log.error("No vision detected")
 
         client.request_mastership()
         client.set_motors_on()
@@ -204,8 +206,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         client.release_mastership()
         
         if pick_place != "N" and not reset_mode:
-            client.set_target(pick_place,'pick',x1, y1, 50)
-            client.set_target(pick_place,'place',x2, y2, 50)
+            client.set_target(pick_place,'pick',x1, y1, 50,rad1)
+            client.set_target(pick_place,'place',x2, y2, 50,rad2)
         # 6. Run the assembly program on the physical controller
         
         log.info("Starting Dual-Arm RAPID program execution...")
