@@ -165,7 +165,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
                 x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0)
                 x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0)
                 x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5)
-                x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 5,0)
+                x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5)
                 home_l_x =70
                 home_l_y = 220
                 home_r_x = 70

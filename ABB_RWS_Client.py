@@ -160,7 +160,7 @@ class ABBRWSClient:
         print(a)
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
-            orient = f"[0, {-math.cos(a)},{-math.sin(a)}, 0]"          # Straight down for Right Arm
+            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"          # Straight down for Right Arm
             cf = "[1, 2, -2, 3]" 
             mod_arm = "Right"     
             ex = -109       # Calib data (update from FlexPendant if needed)
