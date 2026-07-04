@@ -153,8 +153,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
                 calib = calib_right if pick_place == "R" else calib_left
                 arm = "RIGHT" if pick_place == "R" else "LEFT"
-                x1, y1 = pixel_to_robot(x1_px, y1_px, calib,0)
-                x2, y2 = pixel_to_robot(x2_px, y2_px, calib,10)
+                x1, y1 = pixel_to_robot(x1_px, y1_px, calib,0,0)
+                x2, y2 = pixel_to_robot(x2_px, y2_px, calib,10,5)
 
                 log.info(f"Pick Target:  pixel=({x1_px:.1f}, {y1_px:.1f})  robot=({x1}, {y1}) mm  angle={rad1:.4f} rad")
                 log.info(f"Place Target: pixel=({x2_px:.1f}, {y2_px:.1f})  robot=({x2}, {y2}) mm  angle={rad2:.4f} rad")
@@ -223,6 +223,10 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
             cap.release()
 
 def demo_assembly(robot_ip: str, camera_index: int):
+    #Methods
+    #dual-Both arms more to their targets simueltaneously
+    #One arm-one arm moves, the other remains still
+    #Long reach-one arm picks and then places in a neutral position, so the other arm can grap and place due to it being closer
     invalid_states = ["pivot pendulum hole", "completed assembly", "7 part assembly", "6 part assembly", "5 part assembly", "4 part assembly", "Pendulum", "Pivot", "circle peg"]
     valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole"]
     client = ABBRWSClient(robot_ip)
@@ -249,9 +253,9 @@ def demo_assembly(robot_ip: str, camera_index: int):
         if invalid_states in detections or valid states not in detections:
             log.error("Invalid state for testing")
             sys.exit(1)
-        if "2 part assemby" in detections:
-        else:
-            
+        if "2 part assemby" in detections: #If two part assembly, then the only points in detections are that of one square and one hole, so only normal or long reach
+        else: #In this state, there is either dual, one arm normal or long reach
+
         for side, config in target_tasks.items():
             log.info(f"Configuring {side} Arm ({config['task_name']})...")
             
