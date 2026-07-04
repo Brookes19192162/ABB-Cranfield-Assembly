@@ -156,6 +156,7 @@ def get_first_pick_and_place(frame, pick_class: str, place_class: str):
         return 2, (pick_target, place_target)
     return 1, None
 
+
 def get_pick_and_place_coordinates(targets_tuple):
     """
     Extracts and unpacks coordinates from the matched target items.

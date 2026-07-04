@@ -221,7 +221,47 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
             client.release_mastership()
         if cap is not None:
             cap.release()
- 
+
+def demo_assembly(robot_ip: str, camera_index: int):
+    invalid_states = ["pivot pendulum hole", "completed assembly", "7 part assembly", "6 part assembly", "5 part assembly", "4 part assembly", "Pendulum", "Pivot", "circle peg"]
+    valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole"]
+    client = ABBRWSClient(robot_ip)
+    cap = None
+    try:
+        calib_right = load_calibration("Right")
+        calib_left = load_calibration("Left")
+    except (FileNotFoundError, ValueError) as e:
+        log.error("Calibration error: %s", e)
+        sys.exit(1)
+    log.info("Opening camera index %d …", camera_index)
+    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+    if not cap.isOpened():
+        log.error("Cannot open camera %d", camera_index)
+         sys.exit(1)
+    client.request_mastership()
+    client.set_motors_on()
+    ret, frame = cap.read()
+    if not ret:
+        log.error("Failed to read frame from camera.")
+        sys.exit(1)
+    detections = get_capture(frame)
+    while "3 Part assembly" is not in detections:
+        if invalid_states in detections or valid states not in detections:
+            log.error("Invalid state for testing")
+            sys.exit(1)
+        if "2 part assemby" in detections:
+        else:
+            
+        for side, config in target_tasks.items():
+            log.info(f"Configuring {side} Arm ({config['task_name']})...")
+            
+            # Upload local RAPID files to the controller
+            client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
+            
+            # Unload old module memory spaces and bind updated module tracks
+            client.unload_all_modules(config['task_name'])
+            client.load_module(config['task_name'], config['module_file'])
+
 def main():
     parser = argparse.ArgumentParser(description="ABB Dual-Arm Robot Vision Pick Controller")
     parser.add_argument("--robot-ip",  default="192.168.125.1", help="IP address of the ABB robot service port")
@@ -230,6 +270,8 @@ def main():
     parser.add_argument("--reset",     action="store_true", help="Move the arms to the home position")
     parser.add_argument("--pick_place_test", type=str,default="N", help="Run a single arm pick and place using that specific arm")
     args = parser.parse_args()
+        if args.pick_place_test == "N" and not args.reset and not args.dry_run:
+            demo_assembly(args.robot_ip, args.camera)
     demo_load(args.robot_ip, args.camera, args.dry_run, args.reset,args.pick_place_test)
 
 if __name__ == "__main__":
