@@ -222,6 +222,49 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         if cap is not None:
             cap.release()
 
+def long_reach(frame): #For one arm or passing
+    status, merged_data = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
+    co_ords_left = [[home_l_x,home_l_y,0],[home_l_x,home_l_y,0]]
+    co_ords_right = [[home_r_x,home_r_y,0],[home_r_x,home_r_y,0]]
+    delay_l = 0 #0=exceute immediatly, 1=wait for pick complete, 2=wait for place complete, #3=Do pick simutaneuos, then wait for place to complete, 4=Do nothing
+    delay_r = 0
+    x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
+    x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0) #target near left
+    x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0) #target near right
+    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5) #Base near left
+    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5) #Base near right
+    home_l_x =70
+    home_l_y = 220
+    home_r_x = 70
+    home_r_y = -220
+    safe_x = 200
+    safe_y = 0
+    mean_l_1 = math.sqrt((x1_l-home_l_x)**2 + (y1_l - home_l_y)**2)
+    mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
+    mean_r_1 = math.sqrt((x1_r-home_r_x)**2 + (y1_r - home_r_y)**2)
+    mean_r_2 = math.sqrt((x2_r-home_r_x)**2 + (y2_r - home_r_y)**2)
+    #get nearest pick arm
+    if mean_l_1 > mean_r_1:
+        co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1
+        if mean_l_2 > mean_r_2: #means its just a normal arm
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x1_r,y1_r,rad2
+            delay_r = 4
+        else: #means that right arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = safe_x,safe_y,0
+            delay_r = 2 #wait for arm to place then move
+            co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = safe_x,safe_y,0
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
+    else:
+        co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1
+        if mean_l_2 > mean_r_2: #means its just a normal arm
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x1_r,y1_r,rad2
+        else: #means that left arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y,0
+            delay_l = 2 #wait for arm to place then move
+            co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y,0
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_r,y2_r,rad2
+    return co_ords_left,delay_l,co_ords_right,delay_r
+
 def demo_assembly(robot_ip: str, camera_index: int):
     #Methods
     #dual-Both arms more to their targets simueltaneously
@@ -229,6 +272,11 @@ def demo_assembly(robot_ip: str, camera_index: int):
     #Long reach-one arm picks and then places in a neutral position, so the other arm can grap and place due to it being closer
     invalid_states = ["pivot pendulum hole", "completed assembly", "7 part assembly", "6 part assembly", "5 part assembly", "4 part assembly", "Pendulum", "Pivot", "circle peg"]
     valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole"]
+    #Assembly state register
+    #Target point, pick 1, place 1, pick 2, place 2
+    state = [["Base","square peg","square peg hole","square peg","square peg hole"],
+             ["2 part assembly","square peg","square peg hole","NONE","NONE"]]
+    safe_centre = [400,0,0]
     client = ABBRWSClient(robot_ip)
     cap = None
     try:
@@ -253,9 +301,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
         if invalid_states in detections or valid states not in detections:
             log.error("Invalid state for testing")
             sys.exit(1)
-        if "2 part assemby" in detections: #If two part assembly, then the only points in detections are that of one square and one hole, so only normal or long reach
-        else: #In this state, there is either dual, one arm normal or long reach
-
+        co_ords_left,delay_l,co_ords_right,delay_r = long_reach(frame)
         for side, config in target_tasks.items():
             log.info(f"Configuring {side} Arm ({config['task_name']})...")
             
@@ -265,6 +311,34 @@ def demo_assembly(robot_ip: str, camera_index: int):
             # Unload old module memory spaces and bind updated module tracks
             client.unload_all_modules(config['task_name'])
             client.load_module(config['task_name'], config['module_file'])
+        
+
+        client.reset_program_pointer()
+        log.info('Setting targets')
+        client.release_mastership()
+        client.set_target('L','pick',co_ords_left[0][0] co_ords_left[0][1], 50,co_ords_left[0][2])
+        client.set_target('L','place',co_ords_left[1][0] co_ords_left[1][1], 50,co_ords_left[1][2])
+        client.set_target('R','pick',co_ords_right[0][0] co_ords_right[0][1], 50,co_ords_right[0][2])
+        client.set_target('R','place',co_ords_right[0][0] co_ords_right[0][1], 50,co_ords_right[0][2])
+        log.info('Setting delays')
+        client.set_rapid_variable(
+            task="T_ROB_L", 
+            module="PickAndPlaceLeft", 
+            symbol_name="wait_for", 
+            value_string=delay_l
+        )
+        client.set_rapid_variable(
+            task="T_ROB_R", 
+            module="PickAndPlaceRight", 
+            symbol_name="wait_for", 
+            value_string=delay_r
+        )
+        # 6. Run the assembly program on the physical controller
+        
+        log.info("Starting Dual-Arm RAPID program execution...")
+        client.request_mastership()
+        client.start_rapid_program()
+        detections = get_capture(frame)
 
 def main():
     parser = argparse.ArgumentParser(description="ABB Dual-Arm Robot Vision Pick Controller")
