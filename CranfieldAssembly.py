@@ -67,6 +67,11 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
+sync_config = {
+    "module_file": "SyncData.sys", 
+    "tasks": ["T_ROB_L", "T_ROB_R"]  # Must be loaded into both tasks if not a system auto-load
+}
+
 def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,pick_place: str):
     if pick_place not in ["N","L","R","D"]:
         print("No arm selected in pick place mode, program terminating")
@@ -191,6 +196,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
 
         client.request_mastership()
         client.set_motors_on()
+        for task in sync_config["tasks"]:
+            client.load_module(task, sync_config['module_file'])
         for side, config in target_tasks.items():
             log.info(f"Configuring {side} Arm ({config['task_name']})...")
             
@@ -222,10 +229,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         if cap is not None:
             cap.release()
 
-def long_reach(frame): #For one arm or passing
+def long_reach(frame,calib_left,calib_right): #For one arm or passing
     status, merged_data = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
-    co_ords_left = [[home_l_x,home_l_y,0],[home_l_x,home_l_y,0]]
-    co_ords_right = [[home_r_x,home_r_y,0],[home_r_x,home_r_y,0]]
     delay_l = 0 #0=exceute immediatly, 1=wait for pick complete, 2=wait for place complete, #3=Do pick simutaneuos, then wait for place to complete, 4=Do nothing
     delay_r = 0
     x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
@@ -233,7 +238,7 @@ def long_reach(frame): #For one arm or passing
     x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0) #target near right
     x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5) #Base near left
     x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5) #Base near right
-    home_l_x =70
+    home_l_x = 70
     home_l_y = 220
     home_r_x = 70
     home_r_y = -220
@@ -243,6 +248,8 @@ def long_reach(frame): #For one arm or passing
     mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
     mean_r_1 = math.sqrt((x1_r-home_r_x)**2 + (y1_r - home_r_y)**2)
     mean_r_2 = math.sqrt((x2_r-home_r_x)**2 + (y2_r - home_r_y)**2)
+    co_ords_left = [[home_l_x,home_l_y,0],[home_l_x,home_l_y,0]]
+    co_ords_right = [[home_r_x,home_r_y,0],[home_r_x,home_r_y,0]]
     #get nearest pick arm
     if mean_l_1 > mean_r_1:
         co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1
@@ -266,79 +273,137 @@ def long_reach(frame): #For one arm or passing
     return co_ords_left,delay_l,co_ords_right,delay_r
 
 def demo_assembly(robot_ip: str, camera_index: int):
-    #Methods
-    #dual-Both arms more to their targets simueltaneously
-    #One arm-one arm moves, the other remains still
-    #Long reach-one arm picks and then places in a neutral position, so the other arm can grap and place due to it being closer
+    # Methods
+    # dual-Both arms move to their targets simultaneously
+    # One arm-one arm moves, the other remains still
+    # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer
     invalid_states = ["pivot pendulum hole", "completed assembly", "7 part assembly", "6 part assembly", "5 part assembly", "4 part assembly", "Pendulum", "Pivot", "circle peg"]
-    valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole"]
-    #Assembly state register
-    #Target point, pick 1, place 1, pick 2, place 2
+    valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole","Pivot base hole"]
+    
+    # Assembly state register
     state = [["Base","square peg","square peg hole","square peg","square peg hole"],
              ["2 part assembly","square peg","square peg hole","NONE","NONE"]]
-    safe_centre = [400,0,0]
+    safe_centre = [400, 0, 0]
     client = ABBRWSClient(robot_ip)
     cap = None
+    
     try:
         calib_right = load_calibration("Right")
         calib_left = load_calibration("Left")
     except (FileNotFoundError, ValueError) as e:
         log.error("Calibration error: %s", e)
         sys.exit(1)
+        
     log.info("Opening camera index %d …", camera_index)
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
     if not cap.isOpened():
         log.error("Cannot open camera %d", camera_index)
-         sys.exit(1)
-    client.request_mastership()
-    client.set_motors_on()
+        sys.exit(1)
+        
+    # Initial Frame Read
     ret, frame = cap.read()
     if not ret:
         log.error("Failed to read frame from camera.")
         sys.exit(1)
-    detections = get_capture(frame)
-    while "3 Part assembly" is not in detections:
-        if invalid_states in detections or valid states not in detections:
-            log.error("Invalid state for testing")
-            sys.exit(1)
-        co_ords_left,delay_l,co_ords_right,delay_r = long_reach(frame)
-        for side, config in target_tasks.items():
-            log.info(f"Configuring {side} Arm ({config['task_name']})...")
-            
-            # Upload local RAPID files to the controller
-            client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
-            
-            # Unload old module memory spaces and bind updated module tracks
-            client.unload_all_modules(config['task_name'])
-            client.load_module(config['task_name'], config['module_file'])
         
-
-        client.reset_program_pointer()
-        log.info('Setting targets')
-        client.release_mastership()
-        client.set_target('L','pick',co_ords_left[0][0] co_ords_left[0][1], 50,co_ords_left[0][2])
-        client.set_target('L','place',co_ords_left[1][0] co_ords_left[1][1], 50,co_ords_left[1][2])
-        client.set_target('R','pick',co_ords_right[0][0] co_ords_right[0][1], 50,co_ords_right[0][2])
-        client.set_target('R','place',co_ords_right[0][0] co_ords_right[0][1], 50,co_ords_right[0][2])
-        log.info('Setting delays')
-        client.set_rapid_variable(
-            task="T_ROB_L", 
-            module="PickAndPlaceLeft", 
-            symbol_name="wait_for", 
-            value_string=delay_l
-        )
-        client.set_rapid_variable(
-            task="T_ROB_R", 
-            module="PickAndPlaceRight", 
-            symbol_name="wait_for", 
-            value_string=delay_r
-        )
-        # 6. Run the assembly program on the physical controller
-        
-        log.info("Starting Dual-Arm RAPID program execution...")
-        client.request_mastership()
-        client.start_rapid_program()
-        detections = get_capture(frame)
+    status, detections = vision.get_capture(frame)
+    target_tasks = {}
+    target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
+    target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
+    
+    try:
+        while True:
+            detected_classes = [item['class'] for item in detections] if detections else []
+            has_invalid = any(cls in invalid_states for cls in detected_classes)
+            has_unknown = any(cls not in valid_states for cls in detected_classes)
+            
+            if has_invalid or has_unknown or status != 2:
+                log.error("Invalid state for testing")
+                log.info(str(detections))
+                sys.exit(1)
+            elif "3 Part assembly" in str(detections):
+                log.info("Assembly is complete")
+                break
+                
+            co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
+            
+            # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
+            log.info("Requesting mastership for system deployment...")
+            client.request_mastership()
+            client.set_motors_on()
+            
+            # Load global synchronization file across target tasks
+            for task in sync_config["tasks"]:
+                client.load_sys(task, sync_config['module_file'])
+                
+            # Configure left and right motion paths
+            for side, config in target_tasks.items():
+                log.info(f"Configuring {side} Arm ({config['task_name']})...")
+                
+                # Upload local RAPID files to the controller
+                client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
+                
+                # Unload old module memory spaces and bind updated module tracks
+                client.unload_all_modules(config['task_name'])
+                client.load_module(config['task_name'], config['module_file'])
+            
+            log.info("Resetting program pointer...")
+            client.reset_program_pointer()
+            
+            # --- RELEASE MASTERSHIP TO EMIT SYMBOL UPDATES ---
+            client.release_mastership()
+            
+            log.info('Setting targets')
+            client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], 50, co_ords_left[0][2])
+            client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], 50, co_ords_left[1][2])
+            
+            client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], 50, co_ords_right[0][2])
+            # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
+            client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], 50, co_ords_right[1][2])
+            
+            # --- INJECT ROUTINE COORDINATION VARIABLES ---
+            log.info('Setting delays')
+            client.request_mastership()
+            
+            # FIX: Explicitly cast integer values to strings to prevent string-payload parsing exceptions
+            client.set_rapid_variable(
+                task="T_ROB_L", 
+                module="PickAndPlaceLeft", 
+                symbol_name="wait_for", 
+                value_string=str(delay_l)
+            )
+            client.set_rapid_variable(
+                task="T_ROB_R", 
+                module="PickAndPlaceRight", 
+                symbol_name="wait_for", 
+                value_string=str(delay_r)
+            )
+            
+            log.info("Starting Dual-Arm RAPID program execution...")
+            client.start_rapid_program()
+            client.release_mastership()
+            
+            # Wait for physical execution interval buffer before re-capturing matrix
+            time.sleep(2.0) 
+            
+            # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
+            ret, frame = cap.read()
+            if not ret:
+                log.error("Failed to read fresh frame from camera during execution loop.")
+                break
+            status, detections = vision.get_capture(frame)
+            
+    except Exception as e:
+        log.error(f"An error occurred during robot deployment: {e}")
+        raise e
+    finally:
+        if 'client' in locals():
+            try:
+                client.release_mastership()
+            except:
+                pass
+        if cap is not None:
+            cap.release()
 
 def main():
     parser = argparse.ArgumentParser(description="ABB Dual-Arm Robot Vision Pick Controller")
@@ -348,9 +413,10 @@ def main():
     parser.add_argument("--reset",     action="store_true", help="Move the arms to the home position")
     parser.add_argument("--pick_place_test", type=str,default="N", help="Run a single arm pick and place using that specific arm")
     args = parser.parse_args()
-        if args.pick_place_test == "N" and not args.reset and not args.dry_run:
-            demo_assembly(args.robot_ip, args.camera)
-    demo_load(args.robot_ip, args.camera, args.dry_run, args.reset,args.pick_place_test)
+    if args.pick_place_test == "N" and not args.reset and not args.dry_run:
+        demo_assembly(args.robot_ip, args.camera)
+    else:
+        demo_load(args.robot_ip, args.camera, args.dry_run, args.reset,args.pick_place_test)
 
 if __name__ == "__main__":
     main()

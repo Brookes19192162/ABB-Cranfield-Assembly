@@ -95,6 +95,27 @@ class ABBRWSClient:
                               headers={"Content-Type": "application/x-www-form-urlencoded"})
         r.raise_for_status()
         print(f"[✓] Module loaded into task '{task}'")
+    
+    def load_sys(self, task: str, remote_filename: str):
+        """
+        Loads a system module (.sys) into a specific RAPID task.
+        """
+        url = f"{self.base_url}/rw/rapid/tasks/{task}?action=loadmod"
+        
+        # Note: 'replace=true' ensures that if the system module is already loaded, 
+        # it gets overwritten seamlessly without throwing a file-locked error.
+        payload = {
+            "modulepath": f"$HOME/{remote_filename}", 
+            "replace": "true"
+        }
+        
+        r = self.session.post(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded"}
+        )
+        r.raise_for_status()
+        print(f"[✓] System module loaded into task '{task}'")
 
     def reset_program_pointer(self, task: str = None):
         """

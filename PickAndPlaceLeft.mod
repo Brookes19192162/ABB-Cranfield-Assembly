@@ -6,10 +6,7 @@ MODULE PickAndPlaceLeft
     PERS robtarget HOME_POS := [[70,220,150],[0.066,-0.842,-0.111,-0.523],[0,0,0,4],[101.94,9E9,9E9,9E9,9E9,9E9]];
     PERS tooldata tGripper := [TRUE, [[0,0,100],[1,0,0,0]], [1,[0,0,1],[1,0,0,0],0,0,0]];
 
-    PERS var wait_for = 0;
-    PERS syncident ready_sync;
-    PERS syncident pick_sync;
-    PERS syncident place_sync;
+    PERS num wait_for := 0;
 
     VAR robtarget p_temp_x;
     VAR robtarget p_temp_y;
@@ -75,28 +72,28 @@ MODULE PickAndPlaceLeft
 
     PROC Pick_and_Place()
         IF wait_for = 0 THEN !mvoving simutaneously
-            Move_and_Pick
-            WaitSyncTask pick_sync [T_ROB_L,T_ROB_R]
-            Move_and_Place
-            WaitSyncTask place_sync [T_ROB_L,T_ROB_R]
+            Move_and_Pick;
+            WaitSyncTask pick_sync, [T_ROB_L,T_ROB_R];
+            Move_and_Place;
+            WaitSyncTask place_sync, [T_ROB_L,T_ROB_R];
         ELSEIF wait_for = 1 THEN !This arm remains still for the other to pick, then moves to pick while the other places
-            WaitSyncTask pick_sync [T_ROB_L,T_ROB_R]
-            Move_and_Pick
-            WaitSyncTask place_sync [T_ROB_L,T_ROB_R]
-            Move_and_Place
+            WaitSyncTask pick_sync, [T_ROB_L,T_ROB_R];
+            Move_and_Pick;
+            WaitSyncTask place_sync, [T_ROB_L,T_ROB_R];
+            Move_and_Place;
         ELSEIF wait_for = 2 THEN !This arm remains still for the other arm to complete its pick and place
-            WaitSyncTask pick_sync [T_ROB_L,T_ROB_R]
-            WaitSyncTask place_sync [T_ROB_L,T_ROB_R]
-            Move_and_Pick
-            Move_and_Place
+            WaitSyncTask pick_sync, [T_ROB_L,T_ROB_R];
+            WaitSyncTask place_sync, [T_ROB_L,T_ROB_R];
+            Move_and_Pick;
+            Move_and_Place;
         ELSEIF wait_for = 3 THEN !This arm moves simutaneously to pick, but then waits to place
-            Move_and_Pick
-            WaitSyncTask pick_sync [T_ROB_L,T_ROB_R]
-            WaitSyncTask place_sync [T_ROB_L,T_ROB_R]
-            Move_and_Place
+            Move_and_Pick;
+            WaitSyncTask pick_sync, [T_ROB_L,T_ROB_R];
+            WaitSyncTask place_sync, [T_ROB_L,T_ROB_R];
+            Move_and_Place;
         ELSE
-            WaitSyncTask pick_sync [T_ROB_L,T_ROB_R]
-            WaitSyncTask place_sync [T_ROB_L,T_ROB_R]
+            WaitSyncTask pick_sync, [T_ROB_L,T_ROB_R];
+            WaitSyncTask place_sync, [T_ROB_L,T_ROB_R];
         ENDIF
         MoveZYX approach_pos, HOME_POS, speed;
     ENDPROC
@@ -106,7 +103,7 @@ MODULE PickAndPlaceLeft
         ConfJ \Off;
         g_Init \Calibrate;
         MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
-        WaitSyncTask ready_sync, [T_ROB_L,T_ROB_R]
+        WaitSyncTask ready_sync, [T_ROB_L,T_ROB_R];
         Pick_and_Place;
     ENDPROC
 

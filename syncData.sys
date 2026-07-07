@@ -1,0 +1,8 @@
+MODULE SyncData(SYSMODULE, GLOBAL)
+    RECORD syncident
+    ENDRECORD
+
+    PERS syncident ready_sync;
+    PERS syncident pick_sync;
+    PERS syncident place_sync;
+ENDMODULE
