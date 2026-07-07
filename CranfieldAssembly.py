@@ -68,7 +68,7 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 sync_config = {
-    "module_file": "SyncData.sys", 
+    "module_file": "syncData.sys", 
     "tasks": ["T_ROB_L", "T_ROB_R"]  # Must be loaded into both tasks if not a system auto-load
 }
 
@@ -196,8 +196,10 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
 
         client.request_mastership()
         client.set_motors_on()
+        # Sync module must be uploaded to $HOME before it can be loaded into any task
+        client.upload_file_to_robot(f"./{sync_config['module_file']}", sync_config['module_file'])
         for task in sync_config["tasks"]:
-            client.load_module(task, sync_config['module_file'])
+            client.load_sys(task, sync_config['module_file'])
         for side, config in target_tasks.items():
             log.info(f"Configuring {side} Arm ({config['task_name']})...")
             
@@ -333,6 +335,8 @@ def demo_assembly(robot_ip: str, camera_index: int):
             client.set_motors_on()
             
             # Load global synchronization file across target tasks
+            # Sync module must be uploaded to $HOME before it can be loaded into any task
+            client.upload_file_to_robot(f"./{sync_config['module_file']}", sync_config['module_file'])
             for task in sync_config["tasks"]:
                 client.load_sys(task, sync_config['module_file'])
                 
@@ -370,21 +374,18 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 task="T_ROB_L", 
                 module="PickAndPlaceLeft", 
                 symbol_name="wait_for", 
-                value_string=str(delay_l)
+                value_string=int(delay_l)
             )
             client.set_rapid_variable(
                 task="T_ROB_R", 
                 module="PickAndPlaceRight", 
                 symbol_name="wait_for", 
-                value_string=str(delay_r)
+                value_string=int(delay_r)
             )
             
             log.info("Starting Dual-Arm RAPID program execution...")
             client.start_rapid_program()
             client.release_mastership()
-            
-            # Wait for physical execution interval buffer before re-capturing matrix
-            time.sleep(2.0) 
             
             # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
             ret, frame = cap.read()
@@ -414,8 +415,10 @@ def main():
     parser.add_argument("--pick_place_test", type=str,default="N", help="Run a single arm pick and place using that specific arm")
     args = parser.parse_args()
     if args.pick_place_test == "N" and not args.reset and not args.dry_run:
+        log.info("DOING FULL ASSEMBLY")
         demo_assembly(args.robot_ip, args.camera)
     else:
+        log.info("Doing staged")
         demo_load(args.robot_ip, args.camera, args.dry_run, args.reset,args.pick_place_test)
 
 if __name__ == "__main__":
