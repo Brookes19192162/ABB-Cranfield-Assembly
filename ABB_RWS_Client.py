@@ -223,14 +223,48 @@ class ABBRWSClient:
     def set_rapid_variable(self, task: str, module: str, symbol_name: str, value_string: str):
         """
         Updates the value of a RAPID variable/symbol within a specific task and module.
-        Example value_string for a num: "125.4"
-        Example value_string for a pos: "[100, 250, 15.5]"
         """
-        url = f"{self.base_url}/rw/rapid/tasks/{task}/symbols/{module}:{symbol_name}/value"
-        r = self.session.post(
-            url,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            data={"value": value_string}
-        )
-        r.raise_for_status()
-        print(f"[✓] Successfully injected {symbol_name} = {value_string} into {task}")
+        self.request_mastership()
+        
+        # FIX: Change {value_string} to {symbol_name} at the end of the URL path
+        url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/{module}/{symbol_name}"
+        
+        try:
+            r = self.session.post(
+                f"{url}?action=set",
+                data={"value": value_string}, # This part is correct!
+                headers={"Content-Type": "application/x-www-form-urlencoded"}
+            )
+            r.raise_for_status()
+            print(f"[✓] Successfully injected {symbol_name} = {value_string} into {task}")
+        finally:
+            self.release_mastership()
+
+    def wait_for_completion(self, poll_interval=0.5):
+        """
+        Blocks until the RAPID execution state is 'stopped'.
+        """
+        url = f"{self.base_url}/rw/rapid/execution"
+        print("[...] Waiting for RAPID program to complete...")
+        
+        while True:
+            r = self.session.get(url)
+            r.raise_for_status()
+            
+            # RWS returns XML. Parse out the execution state.
+            root = ET.fromstring(r.text)
+            
+            # Look for the span tag containing 'running' or 'stopped'
+            # Note: Depending on your exact custom client setup, you might filter the URL directly:
+            # url = ".../rw/rapid/execution;ctrlexecstate" to get cleaner text.
+            state = None
+            for span in root.iter('{http://www.w3.org/1999/xhtml}span'):
+                if span.get('class') == 'ctrlexecstate':
+                    state = span.text
+                    break
+                    
+            if state == "stopped":
+                print("[✓] RAPID program completed execution.")
+                break
+                
+            time.sleep(poll_interval)

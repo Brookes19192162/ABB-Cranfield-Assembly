@@ -367,24 +367,26 @@ def demo_assembly(robot_ip: str, camera_index: int):
             
             # --- INJECT ROUTINE COORDINATION VARIABLES ---
             log.info('Setting delays')
-            client.request_mastership()
+            print(delay_l,delay_r)
             
             # FIX: Explicitly cast integer values to strings to prevent string-payload parsing exceptions
             client.set_rapid_variable(
                 task="T_ROB_L", 
                 module="PickAndPlaceLeft", 
                 symbol_name="wait_for", 
-                value_string=int(delay_l)
+                value_string=str(delay_l)
             )
             client.set_rapid_variable(
                 task="T_ROB_R", 
                 module="PickAndPlaceRight", 
                 symbol_name="wait_for", 
-                value_string=int(delay_r)
+                value_string=str(delay_r)
             )
             
             log.info("Starting Dual-Arm RAPID program execution...")
+            client.request_mastership()
             client.start_rapid_program()
+            client.wait_for_completion()
             client.release_mastership()
             
             # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely

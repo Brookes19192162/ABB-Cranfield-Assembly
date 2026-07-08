@@ -20,7 +20,8 @@ MODULE SimpleLeft
     ENDPROC
     
     PROC Forward()
-        confL \off;
+        ConfJ \On;
+        ConfL \On;
         MoveJ Target_10, v100, fine, tGripper \WObj:=wobj0;
         Grip_Cycle;
         MoveL Target_20, v100, fine, tGripper \WObj:=wobj0;

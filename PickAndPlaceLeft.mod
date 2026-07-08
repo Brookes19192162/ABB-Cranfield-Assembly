@@ -6,7 +6,7 @@ MODULE PickAndPlaceLeft
     PERS robtarget HOME_POS := [[70,220,150],[0.066,-0.842,-0.111,-0.523],[0,0,0,4],[101.94,9E9,9E9,9E9,9E9,9E9]];
     PERS tooldata tGripper := [TRUE, [[0,0,100],[1,0,0,0]], [1,[0,0,1],[1,0,0,0],0,0,0]];
 
-   PERS num wait_for := 0;
+    PERS num wait_for := 0;
 
     VAR robtarget p_temp_x;
     VAR robtarget p_temp_y;
@@ -100,10 +100,14 @@ MODULE PickAndPlaceLeft
     ENDPROC
 
     PROC Main()
-        ConfL \Off;
-        ConfJ \Off;
+        ConfJ \On;
+        ConfL \On;
         g_Init \Calibrate;
         MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
+        g_GripOut;
+        g_GripIn;
+        ConfL \Off;
+        ConfJ \Off;
         WaitSyncTask ready_sync, all_tasks;
         Pick_and_Place;
     ENDPROC

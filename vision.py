@@ -208,7 +208,7 @@ def merge_detections(seg_detections: list, obb_detections: list,
                 "FUSED  '%s'  pixel=(%.1f, %.1f)  angle=%.3f rad  "
                 "centre_dist=%.1f px  angle_diff=%.1f°",
                 obb["class"], fused_x, fused_y, obb["angle_rad"],
-                best_dist, 
+                best_dist
             )
     return results
 

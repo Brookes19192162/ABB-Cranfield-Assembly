@@ -100,10 +100,14 @@ MODULE PickAndPlaceRight
     ENDPROC
 
     PROC Main()
-        ConfL \Off;
-        ConfJ \Off;
+        ConfJ \On;
+        ConfL \On;
         g_Init \Calibrate;
         MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
+        g_GripOut;
+        g_GripIn;
+        ConfL \Off;
+        ConfJ \Off;
         WaitSyncTask ready_sync, all_tasks;
         Pick_and_Place;
     ENDPROC
