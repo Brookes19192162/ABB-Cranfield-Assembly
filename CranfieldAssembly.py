@@ -43,11 +43,15 @@ def pixel_to_robot(px: float, py: float, calib: dict, x_adjust: float, y_adjust:
     robot_point = cv2.perspectiveTransform(pixel_point, calib["H_matrix"])
     
     # Extract calculated X and Y coordinates
-
+    print("see if working")
     robot_x = robot_point[0][0][0]
+    print(robot_x)
     robot_x = robot_x + x_adjust
-    robot_y = robot_point[0][0][1] + y_adjust
-    
+    print(robot_x)
+    robot_y = robot_point[0][0][1] 
+    print(robot_y)
+    robot_y = robot_y + y_adjust
+    print(robot_y)
     return round(float(robot_x), 2), round(float(robot_y), 2)
 
 
@@ -169,7 +173,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
                 x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
                 x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0)
                 x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0)
-                x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5)
+                x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, -10,-5)
                 x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5)
                 home_l_x =70
                 home_l_y = 220
@@ -244,8 +248,9 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
     home_l_y = 220
     home_r_x = 70
     home_r_y = -220
-    safe_x = 200
-    safe_y = 0
+    safe_x = 400
+    safe_y_l = 0
+    safe_y_r = 0
     mean_l_1 = math.sqrt((x1_l-home_l_x)**2 + (y1_l - home_l_y)**2)
     mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
     mean_r_1 = math.sqrt((x1_r-home_r_x)**2 + (y1_r - home_r_y)**2)
@@ -253,24 +258,24 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
     co_ords_left = [[home_l_x,home_l_y,0],[home_l_x,home_l_y,0]]
     co_ords_right = [[home_r_x,home_r_y,0],[home_r_x,home_r_y,0]]
     #get nearest pick arm
-    if mean_l_1 > mean_r_1:
+    if mean_l_1 < mean_r_1:
         co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1
-        if mean_l_2 > mean_r_2: #means its just a normal arm
+        if mean_l_2 < mean_r_2: #means its just a normal arm
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x1_r,y1_r,rad2
             delay_r = 4
         else: #means that right arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
-            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = safe_x,safe_y,0
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = safe_x,safe_y_l,0
             delay_r = 2 #wait for arm to place then move
-            co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = safe_x,safe_y,0
+            co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = safe_x,safe_y_r,0
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
     else:
         co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1
         if mean_l_2 > mean_r_2: #means its just a normal arm
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x1_r,y1_r,rad2
         else: #means that left arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
-            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y,0
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y_r,0
             delay_l = 2 #wait for arm to place then move
-            co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y,0
+            co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y_l,0
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_r,y2_r,rad2
     return co_ords_left,delay_l,co_ords_right,delay_r
 
@@ -314,7 +319,8 @@ def demo_assembly(robot_ip: str, camera_index: int):
     target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
     
     try:
-        while True:
+        run = True
+        while run:
             detected_classes = [item['class'] for item in detections] if detections else []
             has_invalid = any(cls in invalid_states for cls in detected_classes)
             has_unknown = any(cls not in valid_states for cls in detected_classes)
@@ -325,80 +331,82 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 sys.exit(1)
             elif "3 Part assembly" in str(detections):
                 log.info("Assembly is complete")
+                run = False
                 break
+            else:
+                co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 
-            co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
-            
-            # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
-            log.info("Requesting mastership for system deployment...")
-            client.request_mastership()
-            client.set_motors_on()
-            
-            # Load global synchronization file across target tasks
-            # Sync module must be uploaded to $HOME before it can be loaded into any task
-            client.upload_file_to_robot(f"./{sync_config['module_file']}", sync_config['module_file'])
-            for task in sync_config["tasks"]:
-                client.load_sys(task, sync_config['module_file'])
+                # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
+                log.info("Requesting mastership for system deployment...")
+                client.request_mastership()
+                client.set_motors_on()
+
+                # Load global synchronization file across target tasks
+                # Sync module must be uploaded to $HOME before it can be loaded into any task
+                client.upload_file_to_robot(f"./{sync_config['module_file']}", sync_config['module_file'])
+                for task in sync_config["tasks"]:
+                    #client.unload_all_sys_modules(task)
+                    client.load_sys(task, sync_config['module_file'])
+                    
+                # Configure left and right motion paths
+                for side, config in target_tasks.items():
+                    log.info(f"Configuring {side} Arm ({config['task_name']})...")
+                    
+                    # Upload local RAPID files to the controller
+                    client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
+                    
+                    # Unload old module memory spaces and bind updated module tracks
+                    client.unload_all_modules(config['task_name'])
+                    client.load_module(config['task_name'], config['module_file'])
+
+                log.info("Resetting program pointer...")
+                client.reset_program_pointer()
                 
-            # Configure left and right motion paths
-            for side, config in target_tasks.items():
-                log.info(f"Configuring {side} Arm ({config['task_name']})...")
+                # --- RELEASE MASTERSHIP TO EMIT SYMBOL UPDATES ---
+                client.release_mastership()
                 
-                # Upload local RAPID files to the controller
-                client.upload_file_to_robot(f"./{config['module_file']}", config['module_file'])
+                log.info('Setting targets')
+                client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], 50, co_ords_left[0][2])
+                client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], 50, co_ords_left[1][2])
                 
-                # Unload old module memory spaces and bind updated module tracks
-                client.unload_all_modules(config['task_name'])
-                client.load_module(config['task_name'], config['module_file'])
-            
-            log.info("Resetting program pointer...")
-            client.reset_program_pointer()
-            
-            # --- RELEASE MASTERSHIP TO EMIT SYMBOL UPDATES ---
-            client.release_mastership()
-            
-            log.info('Setting targets')
-            client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], 50, co_ords_left[0][2])
-            client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], 50, co_ords_left[1][2])
-            
-            client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], 50, co_ords_right[0][2])
-            # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
-            client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], 50, co_ords_right[1][2])
-            
-            # --- INJECT ROUTINE COORDINATION VARIABLES ---
-            log.info('Setting delays')
-            print(delay_l,delay_r)
-            
-            # FIX: Explicitly cast integer values to strings to prevent string-payload parsing exceptions
-            client.set_rapid_variable(
-                task="T_ROB_L", 
-                module="PickAndPlaceLeft", 
-                symbol_name="wait_for", 
-                value_string=str(delay_l)
-            )
-            client.set_rapid_variable(
-                task="T_ROB_R", 
-                module="PickAndPlaceRight", 
-                symbol_name="wait_for", 
-                value_string=str(delay_r)
-            )
-            
-            log.info("Starting Dual-Arm RAPID program execution...")
-            client.request_mastership()
-            client.start_rapid_program()
-            client.wait_for_completion()
-            client.release_mastership()
-            
-            # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
-            ret, frame = cap.read()
-            if not ret:
-                log.error("Failed to read fresh frame from camera during execution loop.")
-                break
-            status, detections = vision.get_capture(frame)
+                client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], 50, co_ords_right[0][2])
+                # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
+                client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], 50, co_ords_right[1][2])
+                
+                # --- INJECT ROUTINE COORDINATION VARIABLES ---
+                log.info('Setting delays')
+                print(delay_l,delay_r)
+                
+                # FIX: Explicitly cast integer values to strings to prevent string-payload parsing exceptions
+                client.set_rapid_variable(
+                    task="T_ROB_L", 
+                    module="PickAndPlaceLeft", 
+                    symbol_name="wait_for", 
+                    value_string=str(delay_l)
+                )
+                client.set_rapid_variable(
+                    task="T_ROB_R", 
+                    module="PickAndPlaceRight", 
+                    symbol_name="wait_for", 
+                    value_string=str(delay_r)
+                )
+                
+                log.info("Starting Dual-Arm RAPID program execution...")
+                client.request_mastership()
+                client.start_rapid_program()
+                client.wait_for_completion()
+                client.release_mastership()
+                
+                # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
+                ret, frame = cap.read()
+                while not ret:
+                    ret, frame = cap.read()
+                    log.error("Failed to read fresh frame from camera during execution loop, trying again.")
+                status, detections = vision.get_capture(frame)
+                run = False # For testing only, disable in actual running
             
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")
-        raise e
     finally:
         if 'client' in locals():
             try:

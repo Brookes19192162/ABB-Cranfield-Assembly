@@ -98,20 +98,35 @@ class ABBRWSClient:
     
     def load_sys(self, task: str, remote_filename: str):
         """
-        Loads a system module (.sys) into a specific RAPID task.
+        Safely unloads an existing 'SyncData' module if present, 
+        then loads the updated system module into a specific RAPID task.
         """
-        url = f"{self.base_url}/rw/rapid/tasks/{task}?action=loadmod"
+        # 1. Attempt to force-evict old 'SyncData' if it exists
+        unload_url = f"{self.base_url}/rw/rapid/tasks/{task}?action=unloadmod"
+        unload_payload = {"module": "SyncData"} 
         
-        # Note: 'replace=true' ensures that if the system module is already loaded, 
-        # it gets overwritten seamlessly without throwing a file-locked error.
-        payload = {
+        # CRITICAL: This try/except block stops the 403 or 404 from crashing your deployment
+        try:
+            r = self.session.post(unload_url, data=unload_payload)
+            # Only raise if it's an error we care about; but since we want to skip 
+            # both 403 (locked) and 404 (doesn't exist), we catch the exception below.
+            r.raise_for_status()
+            print(f"[*] Pre-cleared existing 'SyncData' from task '{task}'")
+        except Exception:
+            # Silently absorb the 403 Forbidden / 404 Not Found error
+            # This allows the controller to move right into overwriting via step 2
+            pass
+
+        # 2. Load the fresh system module over the top
+        load_url = f"{self.base_url}/rw/rapid/tasks/{task}?action=loadmod"
+        load_payload = {
             "modulepath": f"$HOME/{remote_filename}", 
             "replace": "true"
         }
         
         r = self.session.post(
-            url,
-            data=payload,
+            load_url,
+            data=load_payload,
             headers={"Content-Type": "application/x-www-form-urlencoded"}
         )
         r.raise_for_status()
