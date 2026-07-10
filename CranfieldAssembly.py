@@ -229,7 +229,7 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")
-    finally:
+    finally: 
         if 'client' in locals():
             client.release_mastership()
         if cap is not None:
@@ -242,8 +242,8 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
     x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
     x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0) #target near left
     x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0) #target near right
-    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5) #Base near left
-    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5) #Base near right
+    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,2) #Base near left
+    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,2) #Base near right
     home_l_x = 70
     home_l_y = 220
     home_r_x = 70
@@ -332,7 +332,6 @@ def demo_assembly(robot_ip: str, camera_index: int):
             elif "3 Part assembly" in str(detections):
                 log.info("Assembly is complete")
                 run = False
-                break
             else:
                 co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 
