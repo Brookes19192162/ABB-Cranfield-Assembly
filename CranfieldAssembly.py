@@ -276,7 +276,7 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y_r,0
             delay_l = 2 #wait for arm to place then move
             co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y_l,0
-            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_r,y2_r,rad2
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
     return co_ords_left,delay_l,co_ords_right,delay_r
 
 def demo_assembly(robot_ip: str, camera_index: int):
