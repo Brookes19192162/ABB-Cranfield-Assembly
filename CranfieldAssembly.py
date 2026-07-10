@@ -54,6 +54,22 @@ def pixel_to_robot(px: float, py: float, calib: dict, x_adjust: float, y_adjust:
     print(robot_y)
     return round(float(robot_x), 2), round(float(robot_y), 2)
 
+def robot_to_pixel(rx: float, ry: float, calib: dict) -> tuple[int, int]:
+    H_inverse = np.linalg.inv(calib["H_matrix"])
+    
+    # 3. cv2.perspectiveTransform expects shape (N, 1, 2)
+    robot_point = np.array([[[rx, ry]]], dtype=np.float32)
+    
+    # 4. Perform the inverse perspective projection mapping
+    pixel_point = cv2.perspectiveTransform(robot_point, H_inverse)
+    
+    # 5. Extract coordinates
+    px = pixel_point[0][0][0]
+    py = pixel_point[0][0][1]
+    
+    # Pixel coordinates are typically integers, but you can return float if you need sub-pixel accuracy
+    return int(round(px)), int(round(py))
+
 
 TASKS_RESET = {
     "LEFT":  {"task_name": "T_ROB_L", "module_file": "SimpleMoveLeft.mod",   "module_name": "SimpleLeft"},
@@ -261,7 +277,7 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
     if mean_l_1 < mean_r_1:
         co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1
         if mean_l_2 < mean_r_2: #means its just a normal arm
-            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x1_r,y1_r,rad2
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
             delay_r = 4
         else: #means that right arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = safe_x,safe_y_l,0
@@ -271,13 +287,49 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
     else:
         co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1
         if mean_l_2 > mean_r_2: #means its just a normal arm
-            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x1_r,y1_r,rad2
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
         else: #means that left arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y_r,0
             delay_l = 2 #wait for arm to place then move
             co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y_l,0
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
     return co_ords_left,delay_l,co_ords_right,delay_r
+
+def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2):
+    try:
+        co_ords_left = [[0,0,0],[0,0,0]]
+        co_ords_right = [[0,0,0],[0,0,0]]
+        delay_l = 3
+        delay_r = 0 #Currently hard coded, will change to dynamic
+        #Find the nearest to each arm
+        lx, ly = robot_to_pixel(70,220,calib_left)
+        rx, ry = robot_to_pixel(70,-220,calib_right)
+        status_l, x1_px_l, y1_px_l, rad1_l, x2_px_l, y2_px_l, rad2_l = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1)
+        status_r, x1_px_r, y1_px_r, rad1_r, x2_px_r, y2_px_r, rad2_r = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
+        #Do the pick and place
+        if status_l == 2:
+            x1_l,y1_l = pixel_to_robot(x1_px_l, y1_px_l, calib_left, 0,0)
+            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 10,2) #Base near left
+            co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1_l
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2_l
+        else:
+            delay_l = 4
+        if status_r == 2:
+            x1_r,y1_r = pixel_to_robot(x1_px_r, y1_px_r, calib_right, 0,0) #target near right
+            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 10,2) #Base near right
+            co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1_r
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2_r
+        else:
+            delay_r = 4
+        #Now check for delay blocks(halt right arm by default)
+        pick_wait = False #Objects too close in picking
+        place_wait = False #Objects too close in placing
+        full_wait = False
+        #if delay_l != 4 and delay_r != 4:
+        return co_ords_left,delay_l,co_ords_right,delay_r
+    except Exception:
+        raise
+
 
 def demo_assembly(robot_ip: str, camera_index: int):
     # Methods
@@ -313,6 +365,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
         log.error("Failed to read frame from camera.")
         sys.exit(1)
         
+
     status, detections = vision.get_capture(frame)
     target_tasks = {}
     target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
@@ -333,7 +386,9 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 log.info("Assembly is complete")
                 run = False
             else:
-                co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
+                #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
+                log.info("Getting co-ords")
+                co_ords_left, delay_l, co_ords_right, delay_r = dual_arm_pick_and_place(frame,calib_left,calib_right,'square peg','square peg hole','square peg','square peg hole')
                 
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")

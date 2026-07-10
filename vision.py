@@ -167,6 +167,35 @@ def get_pick_and_place_coordinates(targets_tuple):
         place["x"], place["y"], place["angle_rad"]
     )
 
+def pythagorous(x1: float, y1: float, x2: float, y2: float) -> float:
+    x = x2 - x1
+    y = y2 - y1
+    
+    # Apply the Pythagorean theorem: c = sqrt(a^2 + b^2)
+    return math.sqrt(x**2 + y**2)
+
+def get_nearest_pick_and_place_cords(frame,home_1,home_2,pick_obj,place_obj):
+    status, merged = get_capture(frame)
+    if status != 2 or not merged:
+        print("ERROR:No detections valid")
+        return 0, None, None, None, None, None, None
+    print("detections ready")
+    pick_target = None
+    place_target = None
+    pick_x,pick_y,pick_rad,place_x,place_y,place_rad = 9999,9999,0,9999,9999,0
+    for item in merged:
+        if item["class"] == pick_obj and pythagorous(home_1,home_2,item['x'],item['y']) < pythagorous(home_1,home_2,pick_x,pick_y):
+            print("Pick")
+            pick_target = True
+            pick_x,pick_y,pick_rad = item["x"],item["y"],item["angle_rad"]
+        elif item["class"] == place_obj and pythagorous(home_1,home_2,item['x'],item['y']) < pythagorous(home_1,home_2,place_x,place_y):
+            print("place")
+            place_target = True
+            place_x,place_y,place_rad = item["x"],item["y"],item["angle_rad"]
+    if pick_target and place_target:
+        return 2, pick_x, pick_y, pick_rad, place_x, place_y, place_rad
+    return 1, None, None, None, None, None, None 
+
 def merge_detections(seg_detections: list, obb_detections: list,
                      max_centre_dist: float = 20.0,
                      obb_position_weight: float = 0.65) -> list:
