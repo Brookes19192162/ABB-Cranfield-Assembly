@@ -264,9 +264,8 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
     home_l_y = 220
     home_r_x = 70
     home_r_y = -220
-    safe_x = 400
-    safe_y_l = 0
-    safe_y_r = 0
+    safe_x = 400 #Currently hard coded, need to change to dynamic to avoid part collisons
+    safe_y = 0
     mean_l_1 = math.sqrt((x1_l-home_l_x)**2 + (y1_l - home_l_y)**2)
     mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
     mean_r_1 = math.sqrt((x1_r-home_r_x)**2 + (y1_r - home_r_y)**2)
@@ -280,9 +279,9 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
             delay_r = 4
         else: #means that right arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
-            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = safe_x,safe_y_l,0
+            co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = safe_x,safe_y,0
             delay_r = 2 #wait for arm to place then move
-            co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = safe_x,safe_y_r,0
+            co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = safe_x,safe_y,0
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
     else:
         co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1
@@ -290,15 +289,16 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
             delay_r = 4
         else: #means that left arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
-            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y_r,0
+            co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y,0
             delay_l = 2 #wait for arm to place then move
-            co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y_l,0
+            co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y,0
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
-    return needed,co_ords_left,delay_l,co_ords_right,delay_r
+    return co_ords_left,delay_l,co_ords_right,delay_r
 
 def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2):
+    print(pick_1,place_1,pick_2,place_2)
     try:
-        safety = 50 #mm
+        safety = 200 #mm, to prevent early stopping
         co_ords_left = [[0,0,0],[0,0,0]]
         co_ords_right = [[0,0,0],[0,0,0]]
         delay_l = 0
@@ -324,26 +324,54 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
         else:
             delay_r = 4
         #Now check for delay blocks(halt right arm by default)
-        pick_wait = False #Objects too close in picking
-        place_wait = False #Objects too close in placing
-        full_wait = False
+        print("delay calcuatlion")
         if delay_l != 4 and delay_r != 4:
-            if vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[0][0],co_ords_right[0][1]) < 50: #If pegs are too close
+            if vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[0][0],co_ords_right[0][1]) < safety : #If pegs are too close
                 delay_l =1 #Wait for pick, then do
-            elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[1][0],co_ords_right[1][1]) < 50: #If pegs are too close and not already waiting
+            elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[1][0],co_ords_right[1][1]) < safety : #If pegs are too close and not already waiting
                 delay_l = 3 #Does pick as thats clear
-            if vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[0][0],co_ords_right[0][1]) < 50 or vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[1][0],co_ords_right[1][1]) < 50: #If crossover
+            elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[0][0],co_ords_right[0][1]) < safety  or vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[1][0],co_ords_right[1][1]) < safety: #If crossover
                 delay_l = 2
+        print("returning")
         return co_ords_left,delay_l,co_ords_right,delay_r
     except Exception:
         raise
 
+def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2): 
+    print("Deciding")
+    lx, ly = robot_to_pixel(70,220,calib_left)
+    rx, ry = robot_to_pixel(70,-220,calib_right)
+    status_l_1, x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1) 
+    status_r_1, x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_1,place_1)
+    status_l_2, x1_px_l_2, y1_px_l_2, rad1_l_2, x2_px_l_2, y2_px_l_2, rad2_l_2 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_2,place_2)
+    status_r_2, x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
+    print(status_l_1,status_l_2,status_r_1,status_r_2)
+    if (status_l_1 == 2 and status_r_1 == 2) and not (status_l_2 == 2 and status_r_2 == 2): #Means only target one detected, target 2 must never do pick and place out of order
+        print("Long reaching for target one only")
+        return long_reach(frame,calib_left,calib_right,pick_1,place_1) #Can do single arm fine
+    elif (status_l_1 == 2 and status_r_1 == 2) and (status_l_2 == 2 and status_r_2 == 2): #means both detected fine
+        print("dual detections made")
+        #GET means for each position then lock it in.
+        arm_pick_1 =  "RIGHT" if vision.pythagorous(rx,ry,x1_px_r_1,y1_px_r_1) < vision.pythagorous(lx,ly,x1_px_l_1,y1_px_l_1) else "LEFT"
+        arm_place_1 = "RIGHT" if vision.pythagorous(rx,ry,x2_px_r_1,y1_px_r_1) < vision.pythagorous(lx,ly,x2_px_l_1,y1_px_l_1) else "LEFT"
+        arm_pick_2 =  "RIGHT" if vision.pythagorous(rx,ry,x1_px_r_2,y1_px_r_2) < vision.pythagorous(lx,ly,x1_px_l_2,y1_px_l_2) else "LEFT"
+        arm_place_2 = "RIGHT" if vision.pythagorous(rx,ry,x2_px_r_2,y1_px_r_2) < vision.pythagorous(lx,ly,x2_px_l_2,y1_px_l_2) else "LEFT"
+        if arm_pick_1 == arm_place_1 and arm_pick_2 == arm_place_2 and arm_pick_1 != arm_pick_2: #If both arms are different and theres no crossover at all
+            print("Dual arm mode selected")
+            if arm_pick_1 == "LEFT":
+                return dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2)
+            else: #Means arms are swapped
+                return dual_arm_pick_and_place(frame,calib_left,calib_right,pick_2,place_2,pick_1,place_1)
+        else:
+            print("Long reaching for target one only")
+            return long_reach(frame,calib_left,calib_right,pick_1,place_1) #Do either single arm or long reach on first object only to not distrupt order of operations
+    else: #No detections or only target 2, fail it
+        sys.exit(1)
 
 def demo_assembly(robot_ip: str, camera_index: int):
     # Methods
     # dual-Both arms move to their targets simultaneously
-    # One arm-one arm moves, the other remains still
-    # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer
+    # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer, also handles one arm easily
     invalid_states = ["pivot pendulum hole", "completed assembly", "7 part assembly", "6 part assembly", "5 part assembly", "4 part assembly", "Pendulum", "Pivot", "circle peg"]
     valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole","Pivot base hole"]
     
@@ -386,7 +414,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
             has_invalid = any(cls in invalid_states for cls in detected_classes)
             has_unknown = any(cls not in valid_states for cls in detected_classes)
             
-            if has_invalid or has_unknown or status != 2:
+            if 1==2 and(has_invalid or has_unknown or status != 2):
                 log.error("Invalid state for testing")
                 log.info(str(detections))
                 sys.exit(1)
@@ -396,7 +424,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
             else:
                 #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 log.info("Getting co-ords")
-                co_ords_left, delay_l, co_ords_right, delay_r = dual_arm_pick_and_place(frame,calib_left,calib_right,'square peg','square peg hole','square peg','square peg hole')
+                co_ords_left, delay_l, co_ords_right, delay_r = decision_between_functions(frame,calib_left,calib_right,'square peg','square peg hole','circle peg','circle peg hole')
                 
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")

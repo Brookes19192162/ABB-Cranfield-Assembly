@@ -44,7 +44,7 @@ MODULE PickAndPlaceLeft
     PROC Pick(speeddata spd)
         g_GripOut;
         MoveL pick_target,  spd, fine, tGripper\WObj:=wobj0;
-        g_GripIn;
+        !g_GripIn;
         WaitTime 0.5;
         MoveJ approach_pos, spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
@@ -72,6 +72,7 @@ MODULE PickAndPlaceLeft
     ENDPROC
 
     PROC Pick_and_Place()
+        g_GripOut;
         IF wait_for = 0 THEN !mvoving simutaneously
             Move_and_Pick;
             WaitSyncTask pick_sync, all_tasks;
