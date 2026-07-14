@@ -251,8 +251,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         if cap is not None:
             cap.release()
 
-def long_reach(frame,calib_left,calib_right): #For one arm or passing
-    status, merged_data = vision.get_first_pick_and_place(frame, 'square peg', 'square peg hole')
+def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
+    status, merged_data = vision.get_first_pick_and_place(frame, pick,place)
     delay_l = 0 #0=exceute immediatly, 1=wait for pick complete, 2=wait for place complete, #3=Do pick simutaneuos, then wait for place to complete, 4=Do nothing
     delay_r = 0
     x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
@@ -288,19 +288,21 @@ def long_reach(frame,calib_left,calib_right): #For one arm or passing
         co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1
         if mean_l_2 > mean_r_2: #means its just a normal arm
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
+            delay_r = 4
         else: #means that left arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y_r,0
             delay_l = 2 #wait for arm to place then move
             co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = safe_x,safe_y_l,0
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
-    return co_ords_left,delay_l,co_ords_right,delay_r
+    return needed,co_ords_left,delay_l,co_ords_right,delay_r
 
 def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2):
     try:
+        safety = 50 #mm
         co_ords_left = [[0,0,0],[0,0,0]]
         co_ords_right = [[0,0,0],[0,0,0]]
-        delay_l = 3
-        delay_r = 0 #Currently hard coded, will change to dynamic
+        delay_l = 0
+        delay_r = 0 #R is always primary ar
         #Find the nearest to each arm
         lx, ly = robot_to_pixel(70,220,calib_left)
         rx, ry = robot_to_pixel(70,-220,calib_right)
@@ -325,7 +327,13 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
         pick_wait = False #Objects too close in picking
         place_wait = False #Objects too close in placing
         full_wait = False
-        #if delay_l != 4 and delay_r != 4:
+        if delay_l != 4 and delay_r != 4:
+            if vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[0][0],co_ords_right[0][1]) < 50: #If pegs are too close
+                delay_l =1 #Wait for pick, then do
+            elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[1][0],co_ords_right[1][1]) < 50: #If pegs are too close and not already waiting
+                delay_l = 3 #Does pick as thats clear
+            if vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[0][0],co_ords_right[0][1]) < 50 or vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[1][0],co_ords_right[1][1]) < 50: #If crossover
+                delay_l = 2
         return co_ords_left,delay_l,co_ords_right,delay_r
     except Exception:
         raise
