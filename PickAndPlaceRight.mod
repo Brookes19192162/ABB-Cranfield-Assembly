@@ -4,6 +4,7 @@ MODULE PickAndPlaceRight
     CONST num APPROACH_Z := 50;
     VAR speeddata speed := v100;
     CONST robtarget HOME_POS := [[70,-220,150],[0.066,0.842,-0.111,0.523],[0,0,0,4],[-101.94,9E9,9E9,9E9,9E9,9E9]];
+    CONST robtarget SAFE_POS := [[400,-200,150],[0.066,0.842,-0.111,0.523],[0,0,0,4],[-101.94,9E9,9E9,9E9,9E9,9E9]];
     PERS tooldata tGripper := [TRUE, [[0,0,100],[1,0,0,0]], [1,[0,0,1],[1,0,0,0],0,0,0]];
 
     VAR num wait_for := 0;
@@ -44,7 +45,7 @@ MODULE PickAndPlaceRight
     PROC Pick(speeddata spd)
         g_GripOut;
         MoveL pick_target,  spd, fine, tGripper\WObj:=wobj0;
-        !g_GripIn;
+        g_GripIn;
         WaitTime 0.5;
         MoveJ approach_pos, spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
@@ -57,9 +58,10 @@ MODULE PickAndPlaceRight
     ENDPROC
 
     PROC Move_and_Pick()
+        MoveXYZ HOME_POS,SAFE_POS, speed;
         approach_pos := pick_target;
         approach_pos.trans.z := pick_target.trans.z + APPROACH_Z;
-        MoveXYZ HOME_POS, approach_pos, speed;
+        MoveXYZ SAFE_POS, approach_pos, speed;
         Pick speed;
     ENDPROC
 
@@ -69,10 +71,10 @@ MODULE PickAndPlaceRight
         approach_pos.trans.z := place_target.trans.z + APPROACH_Z;
         MoveZYX last_pos, approach_pos, speed;
         Place speed;
+        MoveZYX approach_pos, SAFE_POS, speed;
     ENDPROC
 
     PROC Pick_and_Place()
-        g_GripOut;
         IF wait_for = 0 THEN !mvoving simutaneously
             Move_and_Pick;
             WaitSyncTask pick_sync, all_tasks;
@@ -97,7 +99,7 @@ MODULE PickAndPlaceRight
             WaitSyncTask pick_sync, all_tasks;
             WaitSyncTask place_sync, all_tasks;
         ENDIF
-        MoveZYX approach_pos, HOME_POS, speed;
+        MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
     ENDPROC
 
     PROC Main()

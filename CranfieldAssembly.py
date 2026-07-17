@@ -295,8 +295,9 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
     return co_ords_left,delay_l,co_ords_right,delay_r
 
-def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2):
+def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2): #Order by arm with left arm being 2
     print(pick_1,place_1,pick_2,place_2)
+    order = ['square peg','circle peg','pivot','pendulum','base']
     try:
         safety = 200 #mm, to prevent early stopping
         co_ords_left = [[0,0,0],[0,0,0]]
@@ -332,30 +333,55 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
                 delay_l = 3 #Does pick as thats clear
             elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[0][0],co_ords_right[0][1]) < safety  or vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[1][0],co_ords_right[1][1]) < safety: #If crossover
                 delay_l = 2
-        print("returning")
+        #Decision logic positions(make it so assembly is based first on part, then by arm with right priority)
+        l_score = 0
+        r_score = 0
+        t_count = 0
+        for item in order:
+            if item == pick_1:
+                l_score = t_count
+            if item == pick_2:
+                r_score = t_count
+            t_count += 1
+        if l_score < r_score: #means when left should be first, swap them
+            delay_r = delay_l
+            delay_l = 0
         return co_ords_left,delay_l,co_ords_right,delay_r
     except Exception:
         raise
 
-def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2): 
+def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2): #This already assumes order
     print("Deciding")
     lx, ly = robot_to_pixel(70,220,calib_left)
     rx, ry = robot_to_pixel(70,-220,calib_right)
+    print(f"Left Arm Home Pixel Map: ({lx}, {ly})")
+    print(f"Right Arm Home Pixel Map: ({rx}, {ry})")
     status_l_1, x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1) 
     status_r_1, x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_1,place_1)
     status_l_2, x1_px_l_2, y1_px_l_2, rad1_l_2, x2_px_l_2, y2_px_l_2, rad2_l_2 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_2,place_2)
     status_r_2, x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
     print(status_l_1,status_l_2,status_r_1,status_r_2)
+    print(x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1)
+    print(x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1)
+    print(x1_px_l_2, y1_px_l_2, rad1_l_2, x2_px_l_2, y2_px_l_2, rad2_l_2)
+    print(x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2)
     if (status_l_1 == 2 and status_r_1 == 2) and not (status_l_2 == 2 and status_r_2 == 2): #Means only target one detected, target 2 must never do pick and place out of order
-        print("Long reaching for target one only")
+        print("Missing target:Long reaching for target one only")
         return long_reach(frame,calib_left,calib_right,pick_1,place_1) #Can do single arm fine
     elif (status_l_1 == 2 and status_r_1 == 2) and (status_l_2 == 2 and status_r_2 == 2): #means both detected fine
         print("dual detections made")
         #GET means for each position then lock it in.
-        arm_pick_1 =  "RIGHT" if vision.pythagorous(rx,ry,x1_px_r_1,y1_px_r_1) < vision.pythagorous(lx,ly,x1_px_l_1,y1_px_l_1) else "LEFT"
-        arm_place_1 = "RIGHT" if vision.pythagorous(rx,ry,x2_px_r_1,y1_px_r_1) < vision.pythagorous(lx,ly,x2_px_l_1,y1_px_l_1) else "LEFT"
-        arm_pick_2 =  "RIGHT" if vision.pythagorous(rx,ry,x1_px_r_2,y1_px_r_2) < vision.pythagorous(lx,ly,x1_px_l_2,y1_px_l_2) else "LEFT"
-        arm_place_2 = "RIGHT" if vision.pythagorous(rx,ry,x2_px_r_2,y1_px_r_2) < vision.pythagorous(lx,ly,x2_px_l_2,y1_px_l_2) else "LEFT"
+        pick1_robot_l_x, pick1_robot_l_y = pixel_to_robot(x1_px_l_1, y1_px_l_1, calib_left, 0, 0)
+        place1_robot_l_x, place1_robot_l_y = pixel_to_robot(x2_px_l_1, y2_px_l_1, calib_left, 0, 0)
+        
+        pick2_robot_r_x, pick2_robot_r_y = pixel_to_robot(x1_px_r_2, y1_px_r_2, calib_right, 0, 0)
+        place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 0, 0)
+        arm_pick_1 =  "RIGHT" if vision.pythagorous(70, -220, pick1_robot_l_x, pick1_robot_l_y) < vision.pythagorous(70, 220, pick1_robot_l_x, pick1_robot_l_y) else "LEFT"
+        arm_place_1 = "RIGHT" if vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) < vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y) else "LEFT"
+        
+        arm_pick_2 =  "RIGHT" if vision.pythagorous(70, -220, pick2_robot_r_x, pick2_robot_r_y) < vision.pythagorous(70, 220, pick2_robot_r_x, pick2_robot_r_y) else "LEFT"
+        arm_place_2 = "RIGHT" if vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) < vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y) else "LEFT"
+        print(arm_pick_1,arm_place_1,arm_pick_2,arm_place_2)
         if arm_pick_1 == arm_place_1 and arm_pick_2 == arm_place_2 and arm_pick_1 != arm_pick_2: #If both arms are different and theres no crossover at all
             print("Dual arm mode selected")
             if arm_pick_1 == "LEFT":
