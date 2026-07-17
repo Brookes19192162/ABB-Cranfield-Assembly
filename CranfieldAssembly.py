@@ -263,9 +263,10 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
     home_l_x = 70
     home_l_y = 220
     home_r_x = 70
-    home_r_y = -220
+    home_r_y = -220 
     safe_x = 400 #Currently hard coded, need to change to dynamic to avoid part collisons
     safe_y = 0
+    #Todo, make safe variable based on items in sight to avoid overlap.
     mean_l_1 = math.sqrt((x1_l-home_l_x)**2 + (y1_l - home_l_y)**2)
     mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
     mean_r_1 = math.sqrt((x1_r-home_r_x)**2 + (y1_r - home_r_y)**2)
@@ -382,6 +383,7 @@ def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_
         arm_pick_2 =  "RIGHT" if vision.pythagorous(70, -220, pick2_robot_r_x, pick2_robot_r_y) < vision.pythagorous(70, 220, pick2_robot_r_x, pick2_robot_r_y) else "LEFT"
         arm_place_2 = "RIGHT" if vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) < vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y) else "LEFT"
         print(arm_pick_1,arm_place_1,arm_pick_2,arm_place_2)
+        #Todo:Add quick fix for arm placement so its not a flat line, but an area
         if arm_pick_1 == arm_place_1 and arm_pick_2 == arm_place_2 and arm_pick_1 != arm_pick_2: #If both arms are different and theres no crossover at all
             print("Dual arm mode selected")
             if arm_pick_1 == "LEFT":
