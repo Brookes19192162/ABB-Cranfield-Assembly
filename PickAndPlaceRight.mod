@@ -45,7 +45,7 @@ MODULE PickAndPlaceRight
     PROC Pick(speeddata spd)
         g_GripOut;
         MoveL pick_target,  spd, fine, tGripper\WObj:=wobj0;
-        !g_GripIn;
+        g_GripIn;
         WaitTime 0.5;
         MoveJ approach_pos, spd, fine, tGripper\WObj:=wobj0;
     ENDPROC
@@ -116,7 +116,7 @@ MODULE PickAndPlaceRight
         g_Init \Calibrate;
         MoveJ HOME_POS, speed, fine, tGripper\WObj:=wobj0;
         g_GripOut;
-        !g_GripIn;
+        g_GripIn;
         ConfL \Off;
         ConfJ \Off;
         WaitSyncTask ready_sync, all_tasks;
