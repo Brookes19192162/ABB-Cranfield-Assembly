@@ -7,6 +7,8 @@ import os
 import math
 import cv2
 import numpy as np
+from shapely.geometry import Point, Polygon
+from shapely.ops import nearest_points
 
 from ABB_RWS_Client import ABBRWSClient
 import vision  # Import your vision processing pipeline
@@ -251,6 +253,73 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         if cap is not None:
             cap.release()
 
+def get_rotated_box_polygon(rx, ry, width, height, angle_rad, safety_margin=10.0):
+    """
+    Creates a rotated bounding polygon around (rx, ry) in robot space,
+    adding a safety margin to avoid collisions.
+    """
+    w = (width / 2.0) + safety_margin
+    h = (height / 2.0) + safety_margin
+    
+    # 4 local corners relative to center
+    local_corners = np.array([
+        [-w, -h],
+        [ w, -h],
+        [ w,  h],
+        [-w,  h]
+    ])
+    
+    # 2D Rotation matrix
+    cos_a, sin_a = np.cos(angle_rad), np.sin(angle_rad)
+    R = np.array([[cos_a, -sin_a], [sin_a, cos_a]])
+    
+    # Rotate and translate to robot coordinates
+    robot_corners = (local_corners @ R.T) + np.array([rx, ry])
+    return Polygon(robot_corners)
+
+def safe_clear_point(target_x, target_y, parts, calib_left, calib_right):
+    obstacle_polygons = []
+    
+    for part in parts:
+        xl, yl = pixel_to_robot(part['x'], part['y'], calib_left, 0, 0)
+        xr, yr = pixel_to_robot(part['x'], part['y'], calib_right, 0, 0)
+        rx = (xl + xr) / 2
+        ry = (yl + yr) / 2
+        
+        poly = get_rotated_box_polygon(
+            rx, ry, 
+            part['box_width'], 
+            part['box_height'], 
+            part['angle_rad'], 
+            safety_margin=20
+        )
+        obstacle_polygons.append(poly)
+        
+    target_point = Point(target_x, target_y)
+    
+    # 1. Use intersects or distance check so boundary points are caught reliably
+    blocking_poly = next((poly for poly in obstacle_polygons if poly.intersects(target_point)), None)
+    
+    if blocking_poly is None:
+        return target_x, target_y
+        
+    # 2. Find nearest point on the boundary
+    nearest_clear_p, _ = nearest_points(blocking_poly.exterior, target_point)
+    
+    # Optional safety buffer: shift slightly outward (e.g., 1mm extra) to account for float inaccuracy
+    buffer_distance = 1.0 
+    dx = nearest_clear_p.x - blocking_poly.centroid.x
+    dy = nearest_clear_p.y - blocking_poly.centroid.y
+    length = (dx**2 + dy**2)**0.5
+    
+    if length > 0:
+        safe_x = nearest_clear_p.x + (dx / length) * buffer_distance
+        safe_y = nearest_clear_p.y + (dy / length) * buffer_distance
+    else:
+        safe_x, safe_y = nearest_clear_p.x, nearest_clear_p.y
+
+    return safe_x, safe_y
+
 def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
     status, merged_data = vision.get_first_pick_and_place(frame, pick,place)
     delay_l = 0 #0=exceute immediatly, 1=wait for pick complete, 2=wait for place complete, #3=Do pick simutaneuos, then wait for place to complete, 4=Do nothing
@@ -266,6 +335,9 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
     home_r_y = -220 
     safe_x = 400 #Currently hard coded, need to change to dynamic to avoid part collisons
     safe_y = 0
+    clear_status, where_parts = vision.get_capture(frame)
+    if clear_status == 2:
+        safe_x,safe_y = safe_clear_point(safe_x,safe_y,where_parts,calib_left,calib_right)
     #Todo, make safe variable based on items in sight to avoid overlap.
     mean_l_1 = math.sqrt((x1_l-home_l_x)**2 + (y1_l - home_l_y)**2)
     mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
@@ -328,12 +400,12 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
         #Now check for delay blocks(halt right arm by default)
         print("delay calcuatlion")
         if delay_l != 4 and delay_r != 4:
-            if vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[0][0],co_ords_right[0][1]) < safety : #If pegs are too close
+            if vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[0][0],co_ords_right[0][1]) < safety  or vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[1][0],co_ords_right[1][1]) < safety: #If crossover
+                delay_l = 2
+            elif vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[0][0],co_ords_right[0][1]) < safety : #If pegs are too close
                 delay_l =1 #Wait for pick, then do
             elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[1][0],co_ords_right[1][1]) < safety : #If pegs are too close and not already waiting
                 delay_l = 3 #Does pick as thats clear
-            elif vision.pythagorous(co_ords_left[1][0],co_ords_left[1][1],co_ords_right[0][0],co_ords_right[0][1]) < safety  or vision.pythagorous(co_ords_left[0][0],co_ords_left[0][1],co_ords_right[1][0],co_ords_right[1][1]) < safety: #If crossover
-                delay_l = 2
         #Decision logic positions(make it so assembly is based first on part, then by arm with right priority)
         l_score = 0
         r_score = 0
@@ -379,9 +451,10 @@ def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_
         place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 0, 0)
         arm_pick_1 =  "RIGHT" if vision.pythagorous(70, -220, pick1_robot_l_x, pick1_robot_l_y) < vision.pythagorous(70, 220, pick1_robot_l_x, pick1_robot_l_y) else "LEFT"
         arm_place_1 = "RIGHT" if vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) < vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y) else "LEFT"
-        
+        arm_place_1 = arm_place_1 if abs(vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) - vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y)) > 100 else arm_pick_1 #negate difference if under 100mm
         arm_pick_2 =  "RIGHT" if vision.pythagorous(70, -220, pick2_robot_r_x, pick2_robot_r_y) < vision.pythagorous(70, 220, pick2_robot_r_x, pick2_robot_r_y) else "LEFT"
         arm_place_2 = "RIGHT" if vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) < vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y) else "LEFT"
+        arm_place_2 = arm_place_2 if abs(vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) - vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y)) > 100 else arm_pick_2 #negate difference if under 150mm
         print(arm_pick_1,arm_place_1,arm_pick_2,arm_place_2)
         #Todo:Add quick fix for arm placement so its not a flat line, but an area
         if arm_pick_1 == arm_place_1 and arm_pick_2 == arm_place_2 and arm_pick_1 != arm_pick_2: #If both arms are different and theres no crossover at all
@@ -525,6 +598,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
             
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")
+        raise e
     finally:
         if 'client' in locals():
             try:
