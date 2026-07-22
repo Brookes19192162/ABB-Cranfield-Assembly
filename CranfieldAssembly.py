@@ -327,8 +327,8 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
     x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
     x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0) #target near left
     x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0) #target near right
-    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,2) #Base near left
-    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,2) #Base near right
+    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5) #Base near left
+    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5) #Base near right
     home_l_x = 70
     home_l_y = 220
     home_r_x = 70
@@ -385,14 +385,14 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
         #Do the pick and place
         if status_l == 2:
             x1_l,y1_l = pixel_to_robot(x1_px_l, y1_px_l, calib_left, 0,0)
-            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 10,2) #Base near left
+            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 0,0) #Base near left
             co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1_l
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2_l
         else:
             delay_l = 4
         if status_r == 2:
             x1_r,y1_r = pixel_to_robot(x1_px_r, y1_px_r, calib_right, 0,0) #target near right
-            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 10,2) #Base near right
+            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 10,0) #Base near right
             co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1_r
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2_r
         else:
@@ -445,10 +445,10 @@ def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_
         print("dual detections made")
         #GET means for each position then lock it in.
         pick1_robot_l_x, pick1_robot_l_y = pixel_to_robot(x1_px_l_1, y1_px_l_1, calib_left, 0, 0)
-        place1_robot_l_x, place1_robot_l_y = pixel_to_robot(x2_px_l_1, y2_px_l_1, calib_left, 0, 0)
+        place1_robot_l_x, place1_robot_l_y = pixel_to_robot(x2_px_l_1, y2_px_l_1, calib_left, 10, 5)
         
         pick2_robot_r_x, pick2_robot_r_y = pixel_to_robot(x1_px_r_2, y1_px_r_2, calib_right, 0, 0)
-        place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 0, 0)
+        place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 10, 5)
         arm_pick_1 =  "RIGHT" if vision.pythagorous(70, -220, pick1_robot_l_x, pick1_robot_l_y) < vision.pythagorous(70, 220, pick1_robot_l_x, pick1_robot_l_y) else "LEFT"
         arm_place_1 = "RIGHT" if vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) < vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y) else "LEFT"
         arm_place_1 = arm_place_1 if abs(vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) - vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y)) > 100 else arm_pick_1 #negate difference if under 100mm
