@@ -423,7 +423,12 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
     except Exception:
         raise
 
-def decision_between_functions(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2): #This already assumes order
+def decision_between_functions(frame,calib_left,calib_right,state): #This already assumes order
+    pick_1,place_1,pick_2,place_2 = state[1],state[2],state[3],state[4]
+    target_point = state[0]
+    _, bx,by = vision.get_first_match_cords(frame,target_point)
+    bx_l,by_l = robot_to_pixel(bx,by,calib_left)
+    bx_r,by_r = robot_to_pixel(bx,by,calib_right)
     print("Deciding")
     lx, ly = robot_to_pixel(70,220,calib_left)
     rx, ry = robot_to_pixel(70,-220,calib_right)
@@ -473,13 +478,16 @@ def demo_assembly(robot_ip: str, camera_index: int):
     # Methods
     # dual-Both arms move to their targets simultaneously
     # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer, also handles one arm easily
-    invalid_states = ["pivot pendulum hole", "completed assembly", "7 part assembly", "6 part assembly", "5 part assembly", "4 part assembly", "Pendulum", "Pivot", "circle peg"]
-    valid_states = ["square peg", "2 part assemby",  "base", "circle peg hole", "square peg hole","Pivot base hole"]
     
     # Assembly state register
-    state = [["Base","square peg","square peg hole","square peg","square peg hole"],
-             ["2 part assembly","square peg","square peg hole","NONE","NONE"]]
-    safe_centre = [400, 0, 0]
+    state = [["base","square peg","square peg hole","square peg","square peg hole"],
+             ["2 part assembly","square peg","square peg hole","circle peg","circle peg hole"],
+             ["3 part assembly","circle peg","circle peg hole","circle peg","circle peg hole"],
+             ["4 part assembly","circle peg","circle peg hole","Pivot","Pivot base hole"],
+             ["5 part assembly","Pivot","Pivot base hole","Pendulum","pivot pendulum hole"],
+             ["6 part assembly","Pendulum","pivot pendulum hole","base","6 part assembly"],
+             ["7 part assembly","base","7 part assembly","none","none"],
+             ["completed assembly","none","none","none","none"]]
     client = ABBRWSClient(robot_ip)
     cap = None
     
@@ -507,25 +515,29 @@ def demo_assembly(robot_ip: str, camera_index: int):
     target_tasks = {}
     target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
     target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
+    if status != 2:
+        log.error("Intitial frame failed detections")
+        sys.exit(1)
     
     try:
         run = True
         while run:
             detected_classes = [item['class'] for item in detections] if detections else []
-            has_invalid = any(cls in invalid_states for cls in detected_classes)
-            has_unknown = any(cls not in valid_states for cls in detected_classes)
-            
-            if 1==2 and(has_invalid or has_unknown or status != 2):
-                log.error("Invalid state for testing")
-                log.info(str(detections))
+            highest_state = "none"
+            for i in range(1,9):
+                if state[-i][0] in detected_classes:
+                    highest_state = state[-i][0]
+                    p_ref = -i
+            if highest_state == "none":
+                log.error("Invalid state")
                 sys.exit(1)
-            elif "3 Part assembly" in str(detections):
+            elif "completed assembly" == highest_state:
                 log.info("Assembly is complete")
                 run = False
             else:
                 #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 log.info("Getting co-ords")
-                co_ords_left, delay_l, co_ords_right, delay_r = decision_between_functions(frame,calib_left,calib_right,'square peg','square peg hole','circle peg','circle peg hole')
+                co_ords_left, delay_l, co_ords_right, delay_r = decision_between_functions(frame,calib_left,calib_right,state[p_ref])
                 
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")

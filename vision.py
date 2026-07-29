@@ -156,6 +156,15 @@ def get_first_pick_and_place(frame, pick_class: str, place_class: str):
         return 2, (pick_target, place_target)
     return 1, None
 
+def get_first_match_cords(frame,target):
+    status, merged = get_capture(frame)
+    if status != 2 or not merged:
+        return 0, None, None
+    for item in merged:
+        if item['class'] == target:
+            return 2,item['x'],item['y']
+    return 1, None, None
+
 
 def get_pick_and_place_coordinates(targets_tuple):
     """
