@@ -165,6 +165,23 @@ def get_first_match_cords(frame,target):
             return 2,item['x'],item['y']
     return 1, None, None
 
+def get_nearest_match_coords(frame,home_1,home_2,pick_obj):
+    status, merged = get_capture(frame)
+    if status != 2 or not merged:
+        print("ERROR:No detections valid")
+        return 0, None, None, None, None, None, None
+    print("detections ready")
+    pick_target = None
+    pick_x,pick_y,pick_rad = 9999,9999,0
+    for item in merged:
+            if item["class"] == pick_obj and pythagorous(home_1,home_2,item['x'],item['y']) < pythagorous(home_1,home_2,pick_x,pick_y):
+                print("Pick")
+                pick_target = True
+                pick_x,pick_y,pick_rad = item["x"],item["y"],item["angle_rad"]
+    if pick_target:
+        return 2, pick_x, pick_y, pick_rad
+    return 1, None, None, None
+
 
 def get_pick_and_place_coordinates(targets_tuple):
     """
