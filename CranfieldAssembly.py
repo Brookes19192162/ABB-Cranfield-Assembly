@@ -380,8 +380,16 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
         #Find the nearest to each arm
         lx, ly = robot_to_pixel(70,220,calib_left)
         rx, ry = robot_to_pixel(70,-220,calib_right)
-        status_l, x1_px_l, y1_px_l, rad1_l, x2_px_l, y2_px_l, rad2_l = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1)
-        status_r, x1_px_r, y1_px_r, rad1_r, x2_px_r, y2_px_r, rad2_r = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
+        x,y = robot_to_pixel(400,0,calib_right)
+        _, bx,by,_ = vision.get_nearest_match_coords(frame,x,y,target_point)
+        bx_l,by_l = robot_to_pixel(bx,by,calib_left)
+        bx_r,by_r = robot_to_pixel(bx,by,calib_right)
+        status_l_1, x1_px_l, y1_px_l, rad1_l_= vision.get_nearest_match_coords(frame,lx,ly,pick_1)
+        status_l_2, x2_px_l, y2_px_l, rad2_l = vision.get_nearest_match_coords(frame,bx_l,by_l,place_1)
+        status_l = status_l_1 if status_l_1 == status_l_1 else 0
+        status_r_1, x1_px_r, y1_px_r, rad1_r = vision.get_nearest_match_coords(frame,rx,ry,pick_1)
+        status_r_2, x2_px_r, y2_px_r, rad2_r = vision.get_nearest_match_coords(frame,bx_r,by_r,place_1)
+        status_r = status_r_1 if status_r_1 == status_r_2 else 0
         #Do the pick and place
         if status_l == 2:
             x1_l,y1_l = pixel_to_robot(x1_px_l, y1_px_l, calib_left, 0,0)
@@ -426,7 +434,8 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
 def decision_between_functions(frame,calib_left,calib_right,state): #This already assumes order
     pick_1,place_1,pick_2,place_2 = state[1],state[2],state[3],state[4]
     target_point = state[0]
-    _, bx,by = vision.get_first_match_cords(frame,target_point)
+    x,y = robot_to_pixel(400,0,calib_right)
+    _, bx,by,_ = vision.get_nearest_match_coords(frame,x,y,target_point)
     bx_l,by_l = robot_to_pixel(bx,by,calib_left)
     bx_r,by_r = robot_to_pixel(bx,by,calib_right)
     print("Deciding")
@@ -434,10 +443,22 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
     rx, ry = robot_to_pixel(70,-220,calib_right)
     print(f"Left Arm Home Pixel Map: ({lx}, {ly})")
     print(f"Right Arm Home Pixel Map: ({rx}, {ry})")
-    status_l_1, x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1) 
-    status_r_1, x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_1,place_1)
-    status_l_2, x1_px_l_2, y1_px_l_2, rad1_l_2, x2_px_l_2, y2_px_l_2, rad2_l_2 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_2,place_2)
-    status_r_2, x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
+    #status_l_1, x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1) 
+    #status_r_1, x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_1,place_1)
+    #status_l_2, x1_px_l_2, y1_px_l_2, rad1_l_2, x2_px_l_2, y2_px_l_2, rad2_l_2 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_2,place_2)
+    #status_r_2, x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
+    status_l_11, x1_px_l_1, y1_px_l_1, rad1_l_1 = vision.get_nearest_match_coords(frame,lx,ly,pick_1)
+    status_l_12, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_match_coords(frame,bx_l,by_l,place_1)
+    status_l_1 = status_l_11 if status_l_11 == status_l_12 else 0
+    status_r_11, x1_px_r_1, y1_px_r_1, rad1_r_1 = vision.get_nearest_match_coords(frame,rx,ry,pick_1)
+    status_r_12, x2_px_r_1, y2_px_r_1, rad2_r_1 = vision.get_nearest_match_coords(frame,bx_r,by_r,place_1)
+    status_r_1 = status_r_11 if status_r_11 == status_r_12 else 0
+    status_l_21, x1_px_l_2, y1_px_l_2, rad1_l_2 = vision.get_nearest_match_coords(frame,lx,ly,pick_2)
+    status_l_22, x2_px_l_2, y2_px_l_2, rad2_l_2 = vision.get_nearest_match_coords(frame,bx_l,by_l,place_2)
+    status_l_2 = status_l_21 if status_l_21 == status_l_22 else 0
+    status_r_21, x1_px_r_2, y1_px_r_2, rad1_r_2 = vision.get_nearest_match_coords(frame,rx,ry,pick_2)
+    status_r_22, x2_px_r_2, y2_px_r_2, rad2_r_2 = vision.get_nearest_match_coords(frame,bx_r,by_r,place_2)
+    status_r_2 = status_r_21 if status_r_21 == status_r_22 else 0
     print(status_l_1,status_l_2,status_r_1,status_r_2)
     print(x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1)
     print(x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1)
@@ -479,10 +500,10 @@ def demo_assembly(robot_ip: str, camera_index: int):
     # dual-Both arms move to their targets simultaneously
     # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer, also handles one arm easily
     
-    # Assembly state register
+    # Assembly state register, errors in spelling match errors in data_config
     state = [["base","square peg","square peg hole","square peg","square peg hole"],
-             ["2 part assembly","square peg","square peg hole","circle peg","circle peg hole"],
-             ["3 part assembly","circle peg","circle peg hole","circle peg","circle peg hole"],
+             ["2 part assemby","square peg","square peg hole","circle peg","circle peg hole"],
+             ["3 Part assembly","circle peg","circle peg hole","circle peg","circle peg hole"],
              ["4 part assembly","circle peg","circle peg hole","Pivot","Pivot base hole"],
              ["5 part assembly","Pivot","Pivot base hole","Pendulum","pivot pendulum hole"],
              ["6 part assembly","Pendulum","pivot pendulum hole","base","6 part assembly"],
@@ -524,10 +545,11 @@ def demo_assembly(robot_ip: str, camera_index: int):
         while run:
             detected_classes = [item['class'] for item in detections] if detections else []
             highest_state = "none"
-            for i in range(1,9):
-                if state[-i][0] in detected_classes:
-                    highest_state = state[-i][0]
-                    p_ref = -i
+            for i in range(8):
+                log.warning(state[i][0])
+                if state[i][0] in detected_classes:
+                    highest_state = state[i][0]
+                    p_ref = i
             if highest_state == "none":
                 log.error("Invalid state")
                 sys.exit(1)
@@ -535,10 +557,11 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 log.info("Assembly is complete")
                 run = False
             else:
+                log.info(highest_state)
                 #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 log.info("Getting co-ords")
                 co_ords_left, delay_l, co_ords_right, delay_r = decision_between_functions(frame,calib_left,calib_right,state[p_ref])
-                
+
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")
                 client.request_mastership()
@@ -596,8 +619,9 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 
                 log.info("Starting Dual-Arm RAPID program execution...")
                 client.request_mastership()
-                client.start_rapid_program()
-                client.wait_for_completion()
+                #Disabled while robot is out of order.
+                #client.start_rapid_program()
+                #client.wait_for_completion()
                 client.release_mastership()
                 
                 # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
