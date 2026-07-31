@@ -320,11 +320,15 @@ def safe_clear_point(target_x, target_y, parts, calib_left, calib_right):
 
     return safe_x, safe_y
 
-def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
+def long_reach(frame,calib_left,calib_right,target_point,pick,place): #For one arm or passing
     status, merged_data = vision.get_first_pick_and_place(frame, pick,place)
     delay_l = 0 #0=exceute immediatly, 1=wait for pick complete, 2=wait for place complete, #3=Do pick simutaneuos, then wait for place to complete, 4=Do nothing
     delay_r = 0
-    x1_px, y1_px, rad1, x2_px, y2_px, rad2 = vision.get_pick_and_place_coordinates(merged_data)
+    x,y = robot_to_pixel(400,0,calib_right)
+    _, bx,by,_ = vision.get_nearest_match_coords(frame,x,y,target_point)
+    bx_l,by_l = robot_to_pixel(bx,by,calib_left)
+    status_1, x1_px, y1_px, rad1_= vision.get_nearest_match_coords(frame,lx,ly,pick)
+    status_2, x2_px, y2_px, rad2 = vision.get_nearest_match_coords(frame,bx_l,by_l,place)
     x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0) #target near left
     x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0) #target near right
     x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5) #Base near left
@@ -368,7 +372,7 @@ def long_reach(frame,calib_left,calib_right,pick,place): #For one arm or passing
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
     return co_ords_left,delay_l,co_ords_right,delay_r
 
-def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2): #Order by arm with left arm being 2
+def dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,place_1,pick_2,place_2): #Order by arm with left arm being 2
     print(pick_1,place_1,pick_2,place_2)
     order = ['square peg','circle peg','pivot','pendulum','base']
     try:
@@ -387,8 +391,8 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,p
         status_l_1, x1_px_l, y1_px_l, rad1_l_= vision.get_nearest_match_coords(frame,lx,ly,pick_1)
         status_l_2, x2_px_l, y2_px_l, rad2_l = vision.get_nearest_match_coords(frame,bx_l,by_l,place_1)
         status_l = status_l_1 if status_l_1 == status_l_1 else 0
-        status_r_1, x1_px_r, y1_px_r, rad1_r = vision.get_nearest_match_coords(frame,rx,ry,pick_1)
-        status_r_2, x2_px_r, y2_px_r, rad2_r = vision.get_nearest_match_coords(frame,bx_r,by_r,place_1)
+        status_r_1, x1_px_r, y1_px_r, rad1_r = vision.get_nearest_match_coords(frame,rx,ry,pick_2)
+        status_r_2, x2_px_r, y2_px_r, rad2_r = vision.get_nearest_match_coords(frame,bx_r,by_r,place_2)
         status_r = status_r_1 if status_r_1 == status_r_2 else 0
         #Do the pick and place
         if status_l == 2:
@@ -466,7 +470,7 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
     print(x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2)
     if (status_l_1 == 2 and status_r_1 == 2) and not (status_l_2 == 2 and status_r_2 == 2): #Means only target one detected, target 2 must never do pick and place out of order
         print("Missing target:Long reaching for target one only")
-        return long_reach(frame,calib_left,calib_right,pick_1,place_1) #Can do single arm fine
+        return long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1) #Can do single arm fine
     elif (status_l_1 == 2 and status_r_1 == 2) and (status_l_2 == 2 and status_r_2 == 2): #means both detected fine
         print("dual detections made")
         #GET means for each position then lock it in.
@@ -486,12 +490,12 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
         if arm_pick_1 == arm_place_1 and arm_pick_2 == arm_place_2 and arm_pick_1 != arm_pick_2: #If both arms are different and theres no crossover at all
             print("Dual arm mode selected")
             if arm_pick_1 == "LEFT":
-                return dual_arm_pick_and_place(frame,calib_left,calib_right,pick_1,place_1,pick_2,place_2)
+                return dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,place_1,pick_2,place_2)
             else: #Means arms are swapped
-                return dual_arm_pick_and_place(frame,calib_left,calib_right,pick_2,place_2,pick_1,place_1)
+                return dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_2,place_2,pick_1,place_1)
         else:
             print("Long reaching for target one only")
-            return long_reach(frame,calib_left,calib_right,pick_1,place_1) #Do either single arm or long reach on first object only to not distrupt order of operations
+            return long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1) #Do either single arm or long reach on first object only to not distrupt order of operations
     else: #No detections or only target 2, fail it
         sys.exit(1)
 
