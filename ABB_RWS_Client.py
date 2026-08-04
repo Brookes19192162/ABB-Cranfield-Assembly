@@ -196,13 +196,13 @@ class ABBRWSClient:
         print(a)
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
-            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"          # Straight down for Right Arm
+            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]" # Straight down for Right Arm
             cf = "[1, 2, -2, 3]" 
             mod_arm = "Right"     
             ex = -109       # Calib data (update from FlexPendant if needed)
         elif arm_upper in ['L', 'LEFT']:
             task = "T_ROB_L"
-            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"          # NOTE: Verify on FlexPendant!Left arm 
+            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"  # NOTE: Verify on FlexPendant!Left arm 
                                             # often uses [0, 1, 0, 0] or [1, 0, 0, 0] 
                                             # depending on your tool frame (e.g. SmartGripper)
             cf = "[0, -1, 1, 4]"  

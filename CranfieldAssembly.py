@@ -374,9 +374,9 @@ def long_reach(frame,calib_left,calib_right,target_point,pick,place): #For one a
 
 def dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,place_1,pick_2,place_2): #Order by arm with left arm being 2
     print(pick_1,place_1,pick_2,place_2)
-    order = ['square peg','circle peg','pivot','pendulum','base']
+    order = ['square peg','circle peg','Pivot','Pendulum','base']
     try:
-        safety = 200 #mm, to prevent early stopping
+        safety = 150 #mm, to prevent early stopping
         co_ords_left = [[0,0,0],[0,0,0]]
         co_ords_right = [[0,0,0],[0,0,0]]
         delay_l = 0
@@ -478,7 +478,8 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
     print(x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2)
     if (status_l_1 == 2 and status_r_1 == 2) and not (status_l_2 == 2 and status_r_2 == 2): #Means only target one detected, target 2 must never do pick and place out of order
         print("Missing target:Long reaching for target one only")
-        return long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1) #Can do single arm fine
+        a,b,c,d = long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1)
+        return a,b,c,d,pick_1,pick_1  #Can do single arm fine
     elif (status_l_1 == 2 and status_r_1 == 2) and (status_l_2 == 2 and status_r_2 == 2): #means both detected fine
         print("dual detections made")
         #GET means for each position then lock it in.
@@ -489,21 +490,24 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
         place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 10, 5)
         arm_pick_1 =  "RIGHT" if vision.pythagorous(70, -220, pick1_robot_l_x, pick1_robot_l_y) < vision.pythagorous(70, 220, pick1_robot_l_x, pick1_robot_l_y) else "LEFT"
         arm_place_1 = "RIGHT" if vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) < vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y) else "LEFT"
-        arm_place_1 = arm_place_1 if abs(vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) - vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y)) > 100 else arm_pick_1 #negate difference if under 100mm
+        arm_place_1 = arm_place_1 if abs(vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) - vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y)) > 150 else arm_pick_1 #negate difference if under 100mm
         arm_pick_2 =  "RIGHT" if vision.pythagorous(70, -220, pick2_robot_r_x, pick2_robot_r_y) < vision.pythagorous(70, 220, pick2_robot_r_x, pick2_robot_r_y) else "LEFT"
         arm_place_2 = "RIGHT" if vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) < vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y) else "LEFT"
-        arm_place_2 = arm_place_2 if abs(vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) - vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y)) > 100 else arm_pick_2 #negate difference if under 150mm
+        arm_place_2 = arm_place_2 if abs(vision.pythagorous(70, -220, place2_robot_r_x, place2_robot_r_y) - vision.pythagorous(70, 220, place2_robot_r_x, place2_robot_r_y)) > 150 else arm_pick_2 #negate difference if under 150mm
         print(arm_pick_1,arm_place_1,arm_pick_2,arm_place_2)
         #Todo:Add quick fix for arm placement so its not a flat line, but an area
         if arm_pick_1 == arm_place_1 and arm_pick_2 == arm_place_2 and arm_pick_1 != arm_pick_2: #If both arms are different and theres no crossover at all
             print("Dual arm mode selected")
             if arm_pick_1 == "LEFT":
-                return dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,place_1,pick_2,place_2)
+                a,b,c,d = dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,place_1,pick_2,place_2)
+                return a,b,c,d,pick_1,pick_2
             else: #Means arms are swapped
-                return dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_2,place_2,pick_1,place_1)
+                a,b,c,d = dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_2,place_2,pick_1,place_1)
+                return a,b,c,d,pick_2,pick_1
         else:
             print("Long reaching for target one only")
-            return long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1) #Do either single arm or long reach on first object only to not distrupt order of operations
+            a,b,c,d = long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1)
+            return a,b,c,d,pick_1,pick_1 #Do either single arm or long reach on first object only to not distrupt order of operations
     else: #No detections or only target 2, fail it
         sys.exit(1)
 
@@ -517,10 +521,15 @@ def demo_assembly(robot_ip: str, camera_index: int):
              ["2 part assemby","square peg","square peg hole","circle peg","circle peg hole"],
              ["3 Part assembly","circle peg","circle peg hole","circle peg","circle peg hole"],
              ["4 part assembly","circle peg","circle peg hole","Pivot","Pivot base hole"],
-             ["5 part assembly","Pivot","Pivot base hole","Pendulum","pivot pendulum hole"],
-             ["6 part assembly","Pendulum","pivot pendulum hole","base","6 part assembly"],
+             ["5 part assembly","Pivot","Pivot base hole","Pendulum","5 part assembly"],
+             ["6 part assembly","Pendulum","5 part assembly","base","6 part assembly"],
              ["7 part assembly","base","7 part assembly","none","none"],
              ["completed assembly","none","none","none","none"]]
+    hmap = [["square peg",50,50],
+            ["circle peg",50,50],
+            ["Pivot",50,50],
+            ["Pendulum",40,80],
+            ["base",40,80]]
     client = ABBRWSClient(robot_ip)
     cap = None
     
@@ -572,7 +581,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 log.info(highest_state)
                 #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 log.info("Getting co-ords")
-                co_ords_left, delay_l, co_ords_right, delay_r = decision_between_functions(frame,calib_left,calib_right,state[p_ref])
+                co_ords_left, delay_l, co_ords_right, delay_r,left_target,right_target = decision_between_functions(frame,calib_left,calib_right,state[p_ref])
 
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")
@@ -602,14 +611,25 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 
                 # --- RELEASE MASTERSHIP TO EMIT SYMBOL UPDATES ---
                 client.release_mastership()
-                
+                h1 = [50,50]
+                h2 = [50,50]
+                t = 0
+                for item in hmap:
+                    if item[0] == left_target:
+                        h1 = [hmap[t][1],hmap[t][2]]
+                    if item[0] == right_target:
+                        h2 = [hmap[t][1],hmap[t][2]]
+                    t+=1
+                print(h1,h2)
+                h1 = [50,50]
+                h2 = [50,50]
                 log.info('Setting targets')
-                client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], 50, co_ords_left[0][2])
-                client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], 50, co_ords_left[1][2])
+                client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], h1[0], co_ords_left[0][2])
+                client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], h1[1], co_ords_left[1][2])
                 
-                client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], 50, co_ords_right[0][2])
+                client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], h2[0], co_ords_right[0][2])
                 # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
-                client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], 50, co_ords_right[1][2])
+                client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], h2[1], co_ords_right[1][2])
                 
                 # --- INJECT ROUTINE COORDINATION VARIABLES ---
                 log.info('Setting delays')
@@ -642,7 +662,6 @@ def demo_assembly(robot_ip: str, camera_index: int):
                     ret, frame = cap.read()
                     log.error("Failed to read fresh frame from camera during execution loop, trying again.")
                 status, detections = vision.get_capture(frame)
-                run = False # For testing only, disable in actual running
             
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")
