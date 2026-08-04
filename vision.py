@@ -60,7 +60,9 @@ def detect_object_orient(frame):
                     class_name = model.names[int(cls_id)]
                     x_center = features[0]
                     y_center = features[1]
-                    angle_rad = features[4]
+                    w = features[2]
+                    h = features[3]
+                    angle_rad = features[4] if w > h else features[4] - (math.pi / 2)
                     angle_deg = math.degrees(angle_rad)
                     detections_data.append({
                         "class": class_name,

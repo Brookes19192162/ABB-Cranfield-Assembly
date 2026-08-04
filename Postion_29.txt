@@ -1,0 +1,22 @@
+=== SEGMENTATION DETECTION RESULTS ===
+[1] Class: Pendulum
+    Center (X, Y): (299.5506591796875, 180.9975128173828)
+    Orientation Angle: -1.5203342178278572
+    Dimensions (W x H): 43.1571159362793 x 132.44735717773438
+
+[2] Class: pivot pendulum hole
+    Center (X, Y): (257.5, 175.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 27.0 x 31.0
+
+----------------------------------------
+
+=== ORIENTED BOUNDING BOX (OBB) RESULTS ===
+[1] Class: pivot pendulum hole
+    Center (X, Y): (257.21, 177.19)
+    Orientation Angle (Rad): 0.0990
+
+[2] Class: Pendulum
+    Center (X, Y): (300.80, 181.74)
+    Orientation Angle (Rad): 0.0450
+

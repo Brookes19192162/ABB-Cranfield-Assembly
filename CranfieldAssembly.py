@@ -522,7 +522,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
              ["3 Part assembly","circle peg","circle peg hole","circle peg","circle peg hole"],
              ["4 part assembly","circle peg","circle peg hole","Pivot","Pivot base hole"],
              ["5 part assembly","Pivot","Pivot base hole","Pendulum","5 part assembly"],
-             ["6 part assembly","Pendulum","5 part assembly","base","6 part assembly"],
+             ["6 part assembly","Pendulum","6 part assembly","base","6 part assembly"],
              ["7 part assembly","base","7 part assembly","none","none"],
              ["completed assembly","none","none","none","none"]]
     hmap = [["square peg",50,50],
@@ -621,8 +621,6 @@ def demo_assembly(robot_ip: str, camera_index: int):
                         h2 = [hmap[t][1],hmap[t][2]]
                     t+=1
                 print(h1,h2)
-                h1 = [50,50]
-                h2 = [50,50]
                 log.info('Setting targets')
                 client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], h1[0], co_ords_left[0][2])
                 client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], h1[1], co_ords_left[1][2])
