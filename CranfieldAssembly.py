@@ -595,7 +595,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                         # Convert pixel offset to robot offset (dx, dy in mm)
                         # Using homography scaling factor (~approx 1 px to mm ratio or exact transform delta)
                         calib = calib_left if left_target == "Pendulum" else calib_right
-                        p0_x, p0_y = pixel_to_robot(0, 0, calib, 0, 0)
+                        p0_x, p0_y = co_ords_left[1][0], co_ords_left[1][1]
                         p1_x, p1_y = pixel_to_robot(dx_px, dy_px, calib, 0, 0)
                         
                         offset_x = p1_x - p0_x

@@ -280,8 +280,8 @@ def get_pendulum_hole_offset(merged_detections):
     if pendulum and hole:
         dx = hole["x"] - pendulum["x"]
         dy = hole["y"] - pendulum["y"]
-        dx = dx / 2
-        dy = dy / 2
+        dx = dx
+        dy = dy
         return dx, dy
     return 0.0, 0.0
 
