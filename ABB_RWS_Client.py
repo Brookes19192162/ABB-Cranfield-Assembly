@@ -193,7 +193,7 @@ class ABBRWSClient:
         """
         # Normalize arm input
         arm_upper = str(arm).upper()
-        if (target == "base" and mode == "pick") or (target == "Pendulum" and mode == "place"):
+        if (target == "base" and mode == "pick") or (target == "Pendulum" and mode == "place") or (target == "base" and mode == "place" and step == 5):
             a = a + math.pi/2
         a = abs(a)
         print(a)
@@ -259,31 +259,67 @@ class ABBRWSClient:
         finally:
             self.release_mastership()
 
-    def wait_for_completion(self, poll_interval=0.5):
+    def get_rapid_variable(self, task: str, module: str, symbol_name: str) -> str:
         """
-        Blocks until the RAPID execution state is 'stopped'.
+        Reads the value of a RAPID variable/symbol via ABB RWS GET request.
         """
-        url = f"{self.base_url}/rw/rapid/execution"
-        print("[...] Waiting for RAPID program to complete...")
-        
-        while True:
-            r = self.session.get(url)
-            r.raise_for_status()
-            
-            # RWS returns XML. Parse out the execution state.
-            root = ET.fromstring(r.text)
-            
-            # Look for the span tag containing 'running' or 'stopped'
-            # Note: Depending on your exact custom client setup, you might filter the URL directly:
-            # url = ".../rw/rapid/execution;ctrlexecstate" to get cleaner text.
-            state = None
-            for span in root.iter('{http://www.w3.org/1999/xhtml}span'):
-                if span.get('class') == 'ctrlexecstate':
-                    state = span.text
-                    break
-                    
-            if state == "stopped":
-                print("[✓] RAPID program completed execution.")
-                break
+        url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/{module}/{symbol_name}"
+        r = self.session.get(url)
+        r.raise_for_status()
+
+        root = ET.fromstring(r.text)
+        for span in root.iter('{http://www.w3.org/1999/xhtml}span'):
+            if span.get('class') == 'value':
+                return span.text.strip('"')
                 
+        raise ValueError(f"Could not parse symbol value for {symbol_name}")
+
+    def start_rapid_execution(self):
+        """
+        Sends a command to resume/start execution if stopped by collision or error.
+        """
+        url = f"{self.base_url}/rw/rapid/execution?action=start"
+        try:
+            self.request_mastership()
+            self.session.post(
+                url,
+                data={"regain": "continue", "execmode": "continue"},
+                headers={"Content-Type": "application/x-www-form-urlencoded"}
+            )
+        except Exception as e:
+            print(f"[!] Warning during restart attempt: {e}")
+        finally:
+            self.release_mastership()
+
+    def wait_for_completion(self, task="T_ROB_L", module="PickAndPlaceLeft", poll_interval=0.5):
+        """
+        Blocks until move_complete == 1 in RAPID. Automatically attempts to resume 
+        execution if an interruption occurs while move_complete is 0.
+        """
+        print("[...] Monitoring RAPID move_complete flag...")
+
+        while True:
+            try:
+                val_str = self.get_rapid_variable(task, module, "move_complete")
+                val = float(val_str)
+
+                if val == 1:
+                    print("[✓] Movement complete flag received (move_complete = 1).")
+                    break
+                else:
+                    # If execution stopped (e.g. motion supervision hit), trigger restart
+                    exec_url = f"{self.base_url}/rw/rapid/execution"
+                    r = self.session.get(exec_url)
+                    if r.status_code == 200:
+                        root = ET.fromstring(r.text)
+                        for span in root.iter('{http://www.w3.org/1999/xhtml}span'):
+                            if span.get('class') == 'ctrlexecstate' and span.text == 'stopped':
+                                print("[!] Controller state 'stopped' while move_complete = 0. Attempting restart on input...")
+                                input()
+                                self.start_rapid_execution()
+                                break
+
+            except Exception as e:
+                print(f"[!] Error checking symbol status: {e}")
+
             time.sleep(poll_interval)

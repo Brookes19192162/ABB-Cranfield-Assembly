@@ -7,7 +7,7 @@ MODULE PickAndPlaceRight
     CONST robtarget SAFE_POS := [[400,-300,150],[0,-1,0,0],[1, 2, -2, 3],[-109,9E9,9E9,9E9,9E9,9E9]];
     PERS tooldata tGripper := [TRUE, [[0,0,100],[1,0,0,0]], [1,[0,0,1],[1,0,0,0],0,0,0]];
 
-        VAR num wait_for := 0;
+    VAR num wait_for := 0;
 
     VAR robtarget p_temp_x;
     VAR robtarget p_temp_y;
@@ -17,6 +17,7 @@ MODULE PickAndPlaceRight
     VAR robtarget pSolvedTarget;
     VAR jointtarget jTemp;
     PERS tasks all_tasks{2} := [["T_ROB_L"],["T_ROB_R"]];
+    PERS num move_complete := 0;
 
     PROC MoveXYZ(robtarget start, robtarget tgt, speeddata spd)
         p_temp_x := start;
@@ -111,6 +112,8 @@ MODULE PickAndPlaceRight
     ENDPROC
 
     PROC Main()
+        CONST errnum ERR_MOT_SUP := 50204;
+        move_complete := 0;
         ConfJ \On;
         ConfL \On;
         g_Init \Calibrate;
@@ -121,6 +124,15 @@ MODULE PickAndPlaceRight
         ConfJ \Off;
         WaitSyncTask ready_sync, all_tasks;
         Pick_and_Place;
+        move_complete := 1;
+
+        ERROR
+            ! ERR_MOT_SUP (Error number 50204 / Motion Supervision)
+            IF ERRNO = ERR_MOT_SUP THEN
+                TPWrite "Motion Supervision triggered! Clearing and retrying...";
+                WaitTime 1.0;
+                RETRY; ! Retries the instruction that caused the collision trigger
+            ENDIF
     ENDPROC
 
 ENDMODULE

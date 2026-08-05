@@ -513,7 +513,7 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
     else: #No detections or only target 2, fail it
         sys.exit(1)
 
-def demo_assembly(robot_ip: str, camera_index: int):
+def demo_assembly(robot_ip: str, camera_index: int, speed: str):
     # Methods
     # dual-Both arms move to their targets simultaneously
     # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer, also handles one arm easily
@@ -530,8 +530,8 @@ def demo_assembly(robot_ip: str, camera_index: int):
     hmap = [["square peg",50,50],
             ["circle peg",50,50],
             ["Pivot",50,50],
-            ["Pendulum",40,80],
-            ["base",38,80]]
+            ["Pendulum",40,60],
+            ["base",40,70]]
     client = ABBRWSClient(robot_ip)
     cap = None
     
@@ -584,6 +584,57 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 log.info("Getting co-ords")
                 co_ords_left, delay_l, co_ords_right, delay_r,left_target,right_target = decision_between_functions(frame,calib_left,calib_right,state[p_ref])
+                # Inside main.py -> demo_assembly loop (around target assignment):
+
+                # 1. Apply Pendulum Offset Adjustment for Placing
+                if left_target == "Pendulum" or right_target == "Pendulum":
+                    status, merged = vision.get_capture(frame)
+                    if status == 2:
+                        dx_px, dy_px = vision.get_pendulum_hole_offset(merged)
+                        
+                        # Convert pixel offset to robot offset (dx, dy in mm)
+                        # Using homography scaling factor (~approx 1 px to mm ratio or exact transform delta)
+                        calib = calib_left if left_target == "Pendulum" else calib_right
+                        p0_x, p0_y = pixel_to_robot(0, 0, calib, 0, 0)
+                        p1_x, p1_y = pixel_to_robot(dx_px, dy_px, calib, 0, 0)
+                        
+                        offset_x = p1_x - p0_x
+                        offset_y = p1_y - p0_y
+                        
+                        # Apply offset so place target aligns with the pendulum pivot hole
+                        if left_target == "Pendulum":
+                            co_ords_left[1][0] -= offset_x
+                            co_ords_left[1][1] -= offset_y
+                        if right_target == "Pendulum":
+                            co_ords_right[1][0] -= offset_x 
+                            co_ords_right[1][1] -= offset_y 
+
+                # 2. Apply Base Thinnest Point Shift for Pick & Place
+                if left_target == "base":
+                    status, merged = vision.get_capture(frame)
+                    base_item = next((item for item in merged if item["class"] == "base"), None)
+                    if base_item:
+                        shift = 15 if p_ref != 6 else 25
+                        print(shift)
+                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,15)
+                        co_ords_left[0][0] += shift_x  # Pick target shift
+                        co_ords_left[0][1] += shift_y
+                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,shift)
+                        co_ords_left[1][0] += shift_x  +5 # Place target shift
+                        co_ords_left[1][1] += shift_y + 5
+
+                elif right_target == "base":
+                    status, merged = vision.get_capture(frame)
+                    base_item = next((item for item in merged if item["class"] == "base"), None)
+                    if base_item:
+                        shift = 15 if p_ref != 6 else 25
+                        print(shift)
+                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,15)
+                        co_ords_right[0][0] += shift_x
+                        co_ords_right[0][1] += shift_y
+                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,shift)
+                        co_ords_right[1][0] += shift_x + 5
+                        co_ords_right[1][1] += shift_y + 5
 
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")
@@ -648,16 +699,45 @@ def demo_assembly(robot_ip: str, camera_index: int):
                     symbol_name="wait_for", 
                     value_string=str(delay_r)
                 )
+
+                #Set speed
+                try:
+                    if speed == "LightSpeed":
+                        print("No, no no, Light speed is too slow, we need to go ludacrous speed")
+                        speed = "v1500"
+                    else:
+                        speed_i = int(speed.replace("v",""))
+                        if speed_i < 50:
+                            speed = "v50"
+                        elif speed_i > 1000:
+                            speed = "v1000"
+                except:
+                    speed = "v100"
+                print(speed)
+                speed_i = int(speed.replace("v",""))
+                speed = [speed_i, min(500, max(50, speed_i* 0.5)),5000,1000]
+                client.set_rapid_variable(
+                    task="T_ROB_L", 
+                    module="PickAndPlaceLeft", 
+                    symbol_name="speed", 
+                    value_string=str(speed)
+                )
+                client.set_rapid_variable(
+                    task="T_ROB_R", 
+                    module="PickAndPlaceRight", 
+                    symbol_name="speed", 
+                    value_string=str(speed)
+                )
                 
                 log.info("Starting Dual-Arm RAPID program execution...")
                 client.request_mastership()
                 #Disabled while robot is out of order.
                 client.start_rapid_program()
                 client.wait_for_completion()
-                client.release_mastership()
-                sys.exit(0)
-                
-                # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
+                try:
+                    client.release_mastership()
+                except:
+                    pass
                 ret, frame = cap.read()
                 while not ret:
                     ret, frame = cap.read()
@@ -683,10 +763,11 @@ def main():
     parser.add_argument("--dry-run",   action="store_true", help="Run vision only, do not move the robot")
     parser.add_argument("--reset",     action="store_true", help="Move the arms to the home position")
     parser.add_argument("--pick_place_test", type=str,default="N", help="Run a single arm pick and place using that specific arm")
+    parser.add_argument("--speed",type=str,default="v100",help="Set the speed of the robot using v[number] up to 1500")
     args = parser.parse_args()
     if args.pick_place_test == "N" and not args.reset and not args.dry_run:
         log.info("DOING FULL ASSEMBLY")
-        demo_assembly(args.robot_ip, args.camera)
+        demo_assembly(args.robot_ip, args.camera, args.speed)
     else:
         log.info("Doing staged")
         demo_load(args.robot_ip, args.camera, args.dry_run, args.reset,args.pick_place_test)
