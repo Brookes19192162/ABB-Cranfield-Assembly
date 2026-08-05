@@ -186,13 +186,16 @@ class ABBRWSClient:
         r.raise_for_status()
         print("[✓] RAPID Execution started for active tasks")
 
-    def set_target(self, arm, mode, x, y, z, a):
+    def set_target(self, arm, mode, x, y, z, a, target,step):
         """
         Sets the pick target for a specified YuMi arm.
         :param arm: 'L' or 'left' for Left arm, 'R' or 'right' for Right arm.
         """
         # Normalize arm input
         arm_upper = str(arm).upper()
+        if (target == "base" and mode == "pick") or (target == "Pendulum" and mode == "place"):
+            a = a + math.pi/2
+        a = abs(a)
         print(a)
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
@@ -202,6 +205,7 @@ class ABBRWSClient:
             ex = -109       # Calib data (update from FlexPendant if needed)
         elif arm_upper in ['L', 'LEFT']:
             task = "T_ROB_L"
+            a = -a
             orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"  # NOTE: Verify on FlexPendant!Left arm 
                                             # often uses [0, 1, 0, 0] or [1, 0, 0, 0] 
                                             # depending on your tool frame (e.g. SmartGripper)

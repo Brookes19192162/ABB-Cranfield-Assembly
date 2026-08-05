@@ -237,8 +237,8 @@ def demo_load(robot_ip: str, camera_index: int, dry_run: bool, reset_mode: bool,
         client.release_mastership()
         
         if pick_place != "N" and not reset_mode:
-            client.set_target(pick_place,'pick',x1, y1, 50,rad1)
-            client.set_target(pick_place,'place',x2, y2, 50,rad2)
+            client.set_target(pick_place,'pick',x1, y1, 50,rad1,"x","x")
+            client.set_target(pick_place,'place',x2, y2, 50,rad2,"x","x")
         # 6. Run the assembly program on the physical controller
         
         log.info("Starting Dual-Arm RAPID program execution...")
@@ -349,10 +349,11 @@ def long_reach(frame,calib_left,calib_right,target_point,pick,place): #For one a
     mean_r_2 = math.sqrt((x2_r-home_r_x)**2 + (y2_r - home_r_y)**2)
     co_ords_left = [[home_l_x,home_l_y,0],[home_l_x,home_l_y,0]]
     co_ords_right = [[home_r_x,home_r_y,0],[home_r_x,home_r_y,0]]
+    print("mean",mean_l_1,mean_l_2,mean_r_1,mean_r_2)
     #get nearest pick arm
     if mean_l_1 < mean_r_1:
         co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1
-        if mean_l_2 < mean_r_2: #means its just a normal arm
+        if mean_l_2 < mean_r_2 or abs(mean_l_2 - mean_r_2) < 100: #means its just a normal arm
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2
             delay_r = 4
         else: #means that right arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
@@ -362,9 +363,9 @@ def long_reach(frame,calib_left,calib_right,target_point,pick,place): #For one a
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
     else:
         co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1
-        if mean_l_2 > mean_r_2: #means its just a normal arm
+        if mean_l_2 > mean_r_2 or abs(mean_l_2 - mean_r_2) < 100: #means its just a normal arm
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2
-            delay_r = 4
+            delay_l = 4
         else: #means that left arm is closer to place, which means rewrite pick and place to put in garenteed safe(technically invisible to robot so no parts should be there)
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = safe_x,safe_y,0
             delay_l = 2 #wait for arm to place then move
@@ -440,7 +441,8 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,pla
         raise
 
 def decision_between_functions(frame,calib_left,calib_right,state): #This already assumes order
-    pick_1,place_1,pick_2,place_2 = state[1],state[2],state[3],state[4]
+    pick_1,place_1,pick_2,place_2 = state[1],state[2],state[4],state[5]
+    shift_1,shift_2 = state[3],state[5]
     target_point = state[0]
     x,y = robot_to_pixel(400,0,calib_right)
     _, bx,by,_ = vision.get_nearest_match_coords(frame,x,y,target_point)
@@ -517,19 +519,19 @@ def demo_assembly(robot_ip: str, camera_index: int):
     # Long reach-one arm picks and then places in a neutral position, so the other arm can grab and place due to it being closer, also handles one arm easily
     
     # Assembly state register, errors in spelling match errors in data_config
-    state = [["base","square peg","square peg hole","square peg","square peg hole"],
-             ["2 part assemby","square peg","square peg hole","circle peg","circle peg hole"],
-             ["3 Part assembly","circle peg","circle peg hole","circle peg","circle peg hole"],
-             ["4 part assembly","circle peg","circle peg hole","Pivot","Pivot base hole"],
-             ["5 part assembly","Pivot","Pivot base hole","Pendulum","5 part assembly"],
-             ["6 part assembly","Pendulum","6 part assembly","base","6 part assembly"],
-             ["7 part assembly","base","7 part assembly","none","none"],
-             ["completed assembly","none","none","none","none"]]
+    state = [["base","square peg","square peg hole","x","square peg","square peg hole","x"],
+             ["2 part assemby","square peg","square peg hole","x","circle peg","circle peg hole","x"],
+             ["3 Part assembly","circle peg","circle peg hole","x","circle peg","circle peg hole","x"],
+             ["4 part assembly","circle peg","circle peg hole","x""Pivot","Pivot base hole","x"],
+             ["5 part assembly","Pivot","Pivot base hole","x","Pendulum","5 part assembly","pivot pendulum hole"],
+             ["6 part assembly","Pendulum","6 part assembly","pivot pendulum hole","base","6 part assembly","base_shift"],
+             ["7 part assembly","base","7 part assembly","base_shift","none","none","x"],
+             ["completed assembly","none","none","none","none","none","none"]]
     hmap = [["square peg",50,50],
             ["circle peg",50,50],
             ["Pivot",50,50],
             ["Pendulum",40,80],
-            ["base",40,80]]
+            ["base",38,80]]
     client = ABBRWSClient(robot_ip)
     cap = None
     
@@ -622,12 +624,12 @@ def demo_assembly(robot_ip: str, camera_index: int):
                     t+=1
                 print(h1,h2)
                 log.info('Setting targets')
-                client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], h1[0], co_ords_left[0][2])
-                client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], h1[1], co_ords_left[1][2])
+                client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], h1[0], co_ords_left[0][2],left_target,p_ref)
+                client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], h1[1], co_ords_left[1][2],left_target,p_ref)
                 
-                client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], h2[0], co_ords_right[0][2])
+                client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], h2[0], co_ords_right[0][2],right_target,p_ref)
                 # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
-                client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], h2[1], co_ords_right[1][2])
+                client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], h2[1], co_ords_right[1][2],right_target,p_ref)
                 
                 # --- INJECT ROUTINE COORDINATION VARIABLES ---
                 log.info('Setting delays')
@@ -653,6 +655,7 @@ def demo_assembly(robot_ip: str, camera_index: int):
                 client.start_rapid_program()
                 client.wait_for_completion()
                 client.release_mastership()
+                sys.exit(0)
                 
                 # FIX: Capture a FRESH frame from camera stream instead of cycling old state image data infinitely
                 ret, frame = cap.read()
