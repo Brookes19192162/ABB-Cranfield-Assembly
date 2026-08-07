@@ -124,13 +124,17 @@ MODULE PickAndPlaceRight
         ConfJ \Off;
         WaitSyncTask ready_sync, all_tasks;
         Pick_and_Place;
+        WaitSyncTask complete_sync, all_tasks;
         move_complete := 1;
 
         ERROR
             ! ERR_MOT_SUP (Error number 50204 / Motion Supervision)
             IF ERRNO = ERR_MOT_SUP THEN
                 TPWrite "Motion Supervision triggered! Clearing and retrying...";
+                StopMove;
+                ClearPath;
                 WaitTime 1.0;
+                StartMove;
                 RETRY; ! Retries the instruction that caused the collision trigger
             ENDIF
     ENDPROC

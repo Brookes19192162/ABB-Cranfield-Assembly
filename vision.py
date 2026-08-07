@@ -269,21 +269,13 @@ def merge_detections(seg_detections: list, obb_detections: list,
             )
     return results
 
-def get_pendulum_hole_offset(merged_detections):
-    """
-    Calculates the (dx, dy) pixel offset between the Pendulum center 
-    and the pivot pendulum hole center.
-    """
+def get_pendulum_and_hole_coords(merged_detections):
     pendulum = next((item for item in merged_detections if item["class"] == "Pendulum"), None)
     hole = next((item for item in merged_detections if item["class"] == "pivot pendulum hole"), None)
     
     if pendulum and hole:
-        dx = hole["x"] - pendulum["x"]
-        dy = hole["y"] - pendulum["y"]
-        dx = dx
-        dy = dy
-        return dx, dy
-    return 0.0, 0.0
+        return (pendulum["x"], pendulum["y"]), (hole["x"], hole["y"])
+    return None, None
 
 def get_thinnest_point_offset(base_detection, shift_dist, contour_np=None):
     """

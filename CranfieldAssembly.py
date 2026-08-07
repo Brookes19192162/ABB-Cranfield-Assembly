@@ -15,6 +15,22 @@ import vision  # Import your vision processing pipeline
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+def get_new_caputre(camera_index):
+    log.info("Opening camera index %d …", camera_index)
+    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+    if not cap.isOpened():
+        log.error("Cannot open camera %d", camera_index)
+        sys.exit(1)
+        
+    # Initial Frame Read
+    ret, frame = cap.read()
+    while not ret:
+        log.error("Failed to read frame from camera. Attempting again")
+    if cap is not None:
+        cap.release()
+        cap = None
+    return frame
+
 def load_calibration(arm: str) -> dict:
     """Load calibration JSON for the given arm ('Left' or 'Right') expecting a Homography Matrix."""
     path = os.path.join(BASE_DIR, f"calibration_{arm}.json")
@@ -511,7 +527,7 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
             a,b,c,d = long_reach(frame,calib_left,calib_right,target_point,pick_1,place_1)
             return a,b,c,d,pick_1,pick_1 #Do either single arm or long reach on first object only to not distrupt order of operations
     else: #No detections or only target 2, fail it
-        sys.exit(1)
+        return None,4,None,4,None,None
 
 def demo_assembly(robot_ip: str, camera_index: int, speed: str):
     # Methods
@@ -542,19 +558,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
         log.error("Calibration error: %s", e)
         sys.exit(1)
         
-    log.info("Opening camera index %d …", camera_index)
-    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        log.error("Cannot open camera %d", camera_index)
-        sys.exit(1)
-        
-    # Initial Frame Read
-    ret, frame = cap.read()
-    if not ret:
-        log.error("Failed to read frame from camera.")
-        sys.exit(1)
-        
-
+    frame = get_new_caputre(camera_index)
     status, detections = vision.get_capture(frame)
     target_tasks = {}
     target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
@@ -587,28 +591,28 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                 # Inside main.py -> demo_assembly loop (around target assignment):
 
                 # 1. Apply Pendulum Offset Adjustment for Placing
-                if left_target == "Pendulum" or right_target == "Pendulum":
-                    status, merged = vision.get_capture(frame)
-                    if status == 2:
-                        dx_px, dy_px = vision.get_pendulum_hole_offset(merged)
-                        
-                        # Convert pixel offset to robot offset (dx, dy in mm)
-                        # Using homography scaling factor (~approx 1 px to mm ratio or exact transform delta)
-                        calib = calib_left if left_target == "Pendulum" else calib_right
-                        p0_x, p0_y = co_ords_left[1][0], co_ords_left[1][1]
-                        p1_x, p1_y = pixel_to_robot(dx_px, dy_px, calib, 0, 0)
-                        
-                        offset_x = p1_x - p0_x
-                        offset_y = p1_y - p0_y
-                        
-                        # Apply offset so place target aligns with the pendulum pivot hole
-                        if left_target == "Pendulum":
-                            co_ords_left[1][0] -= offset_x
-                            co_ords_left[1][1] -= offset_y
-                        if right_target == "Pendulum":
-                            co_ords_right[1][0] -= offset_x 
-                            co_ords_right[1][1] -= offset_y 
-
+                for target, coords, calib in [
+                    (left_target, co_ords_left, calib_left),
+                    (right_target, co_ords_right, calib_right)
+                ]:
+                    if target == "Pendulum":
+                        status, merged = vision.get_capture(frame)
+                        if status == 2:
+                            pend_px, hole_px = vision.get_pendulum_and_hole_coords(merged)
+                            
+                            if pend_px and hole_px:
+                                # Convert both absolute pixel points to robot space (mm)
+                                pend_rx, pend_ry = pixel_to_robot(pend_px[0], pend_px[1], calib, 0, 0)
+                                hole_rx, hole_ry = pixel_to_robot(hole_px[0], hole_px[1], calib, 0, 0)
+                                
+                                # Calculate the displacement vector from Pendulum to Hole in robot coordinates
+                                offset_x = hole_rx - pend_rx
+                                offset_y = hole_ry - pend_ry
+                                
+                                # Apply offset to the placement target coordinates
+                                coords[1][0] -= offset_x - 5
+                                coords[1][1] += offset_y
+                    
                 # 2. Apply Base Thinnest Point Shift for Pick & Place
                 if left_target == "base":
                     status, merged = vision.get_capture(frame)
@@ -675,12 +679,14 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                     t+=1
                 print(h1,h2)
                 log.info('Setting targets')
-                client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], h1[0], co_ords_left[0][2],left_target,p_ref)
-                client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], h1[1], co_ords_left[1][2],left_target,p_ref)
+                if co_ords_left is not None:
+                    client.set_target('L', 'pick', co_ords_left[0][0], co_ords_left[0][1], h1[0], co_ords_left[0][2],left_target,p_ref)
+                    client.set_target('L', 'place', co_ords_left[1][0], co_ords_left[1][1], h1[1], co_ords_left[1][2],left_target,p_ref)
                 
-                client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], h2[0], co_ords_right[0][2],right_target,p_ref)
-                # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
-                client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], h2[1], co_ords_right[1][2],right_target,p_ref)
+                if co_ords_right is not None:
+                    client.set_target('R', 'pick', co_ords_right[0][0], co_ords_right[0][1], h2[0], co_ords_right[0][2],right_target,p_ref)
+                    # FIX: Changed target indices from [0] to [1] so the right arm places at its place coordinates
+                    client.set_target('R', 'place', co_ords_right[1][0], co_ords_right[1][1], h2[1], co_ords_right[1][2],right_target,p_ref)
                 
                 # --- INJECT ROUTINE COORDINATION VARIABLES ---
                 log.info('Setting delays')
@@ -705,12 +711,14 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                     if speed == "LightSpeed":
                         print("No, no no, Light speed is too slow, we need to go ludacrous speed")
                         speed = "v1500"
+                    elif speed == "v1500":
+                        print("ABB Robot, they gone to plaid")
                     else:
                         speed_i = int(speed.replace("v",""))
                         if speed_i < 50:
                             speed = "v50"
                         elif speed_i > 1000:
-                            speed = "v1000"
+                            speed = "v1500"
                 except:
                     speed = "v100"
                 print(speed)
@@ -731,30 +739,24 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                 
                 log.info("Starting Dual-Arm RAPID program execution...")
                 client.request_mastership()
-                #Disabled while robot is out of order.
                 client.start_rapid_program()
                 client.wait_for_completion()
                 try:
                     client.release_mastership()
                 except:
                     pass
-                ret, frame = cap.read()
-                while not ret:
-                    ret, frame = cap.read()
-                    log.error("Failed to read fresh frame from camera during execution loop, trying again.")
+                
+                frame = get_new_caputre(camera_index)
                 status, detections = vision.get_capture(frame)
             
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")
-        raise e
     finally:
         if 'client' in locals():
             try:
                 client.release_mastership()
             except:
                 pass
-        if cap is not None:
-            cap.release()
 
 def main():
     parser = argparse.ArgumentParser(description="ABB Dual-Arm Robot Vision Pick Controller")
