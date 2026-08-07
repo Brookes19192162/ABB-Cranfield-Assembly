@@ -639,6 +639,16 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                         shift_x, shift_y = vision.get_thinnest_point_offset(base_item,shift)
                         co_ords_right[1][0] += shift_x + 5
                         co_ords_right[1][1] += shift_y + 5
+                
+                print(left_target,right_target)
+                if left_target == right_target: #For dual arm
+                    print("")
+                    arm = "L" if delay_l == 0 else "R"
+                    print(arm)
+                    if arm == "L":
+                        co_ords_right[0][2] = co_ords_left[1][2]
+                    else:
+                        co_ords_left[0][2] = co_ords_right[1][2]
 
                 # --- ACQUIRE MASTERSHIP SINGLE BLOCK ---
                 log.info("Requesting mastership for system deployment...")
