@@ -78,7 +78,6 @@ MODULE PickAndPlaceRight
     ENDPROC
 
     PROC Pick_and_Place()
-        MoveXYZ HOME_POS,SAFE_POS, speed;
         IF wait_for = 0 THEN !mvoving simutaneously
             Move_and_Pick;
             WaitSyncTask pick_sync, all_tasks;
@@ -122,6 +121,7 @@ MODULE PickAndPlaceRight
         g_GripIn;
         ConfL \Off;
         ConfJ \Off;
+        MoveXYZ HOME_POS,SAFE_POS, speed;
         WaitSyncTask ready_sync, all_tasks;
         Pick_and_Place;
         WaitSyncTask complete_sync, all_tasks;

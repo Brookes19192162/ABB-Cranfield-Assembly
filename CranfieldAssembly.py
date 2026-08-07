@@ -355,9 +355,7 @@ def long_reach(frame,calib_left,calib_right,target_point,pick,place): #For one a
     home_r_y = -220 
     safe_x = 400 #Currently hard coded, need to change to dynamic to avoid part collisons
     safe_y = 0
-    clear_status, where_parts = vision.get_capture(frame)
-    if clear_status == 2:
-        safe_x,safe_y = safe_clear_point(safe_x,safe_y,where_parts,calib_left,calib_right)
+    safe_x,safe_y = safe_clear_point(safe_x,safe_y,frame,calib_left,calib_right)
     #Todo, make safe variable based on items in sight to avoid overlap.
     mean_l_1 = math.sqrt((x1_l-home_l_x)**2 + (y1_l - home_l_y)**2)
     mean_l_2 = math.sqrt((x2_l-home_l_x)**2 + (y2_l - home_l_y)**2)
@@ -418,14 +416,14 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,pla
         #Do the pick and place
         if status_l == 2:
             x1_l,y1_l = pixel_to_robot(x1_px_l, y1_px_l, calib_left, 0,0)
-            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 0,0) #Base near left
+            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 10,5) #Base near left
             co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1_l
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2_l
         else:
             delay_l = 4
         if status_r == 2:
             x1_r,y1_r = pixel_to_robot(x1_px_r, y1_px_r, calib_right, 0,0) #target near right
-            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 10,0) #Base near right
+            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 10,5) #Base near right
             co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1_r
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2_r
         else:
@@ -538,7 +536,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
     state = [["base","square peg","square peg hole","x","square peg","square peg hole","x"],
              ["2 part assemby","square peg","square peg hole","x","circle peg","circle peg hole","x"],
              ["3 Part assembly","circle peg","circle peg hole","x","circle peg","circle peg hole","x"],
-             ["4 part assembly","circle peg","circle peg hole","x""Pivot","Pivot base hole","x"],
+             ["4 part assembly","circle peg","circle peg hole","x","Pivot","Pivot base hole","x"],
              ["5 part assembly","Pivot","Pivot base hole","x","Pendulum","5 part assembly","pivot pendulum hole"],
              ["6 part assembly","Pendulum","6 part assembly","pivot pendulum hole","base","6 part assembly","base_shift"],
              ["7 part assembly","base","7 part assembly","base_shift","none","none","x"],
@@ -559,7 +557,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
         sys.exit(1)
         
     frame = get_new_caputre(camera_index)
-    status, detections = vision.get_capture(frame)
+    status, detections = vision.get_capture(frame, True, 0)
     target_tasks = {}
     target_tasks["LEFT"]  = TASKS_MAIN["LEFT"]
     target_tasks["RIGHT"] = TASKS_MAIN["RIGHT"]
@@ -569,7 +567,9 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
     
     try:
         run = True
+        f = 0
         while run:
+            f += 2
             detected_classes = [item['class'] for item in detections] if detections else []
             highest_state = "none"
             for i in range(8):
@@ -587,7 +587,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                 log.info(highest_state)
                 #co_ords_left, delay_l, co_ords_right, delay_r = long_reach(frame, calib_left, calib_right)
                 log.info("Getting co-ords")
-                co_ords_left, delay_l, co_ords_right, delay_r,left_target,right_target = decision_between_functions(frame,calib_left,calib_right,state[p_ref])
+                co_ords_left, delay_l, co_ords_right, delay_r,left_target,right_target = decision_between_functions(detections,calib_left,calib_right,state[p_ref])
                 # Inside main.py -> demo_assembly loop (around target assignment):
 
                 # 1. Apply Pendulum Offset Adjustment for Placing
@@ -596,7 +596,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                     (right_target, co_ords_right, calib_right)
                 ]:
                     if target == "Pendulum":
-                        status, merged = vision.get_capture(frame)
+                        status, merged = 2,detections
                         if status == 2:
                             pend_px, hole_px = vision.get_pendulum_and_hole_coords(merged)
                             
@@ -615,7 +615,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                     
                 # 2. Apply Base Thinnest Point Shift for Pick & Place
                 if left_target == "base":
-                    status, merged = vision.get_capture(frame)
+                    status, merged = 2,detections
                     base_item = next((item for item in merged if item["class"] == "base"), None)
                     if base_item:
                         shift = 15 if p_ref != 6 else 25
@@ -628,7 +628,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                         co_ords_left[1][1] += shift_y + 5
 
                 elif right_target == "base":
-                    status, merged = vision.get_capture(frame)
+                    status, merged = 2,detections
                     base_item = next((item for item in merged if item["class"] == "base"), None)
                     if base_item:
                         shift = 15 if p_ref != 6 else 25
@@ -723,18 +723,18 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                     speed = "v100"
                 print(speed)
                 speed_i = int(speed.replace("v",""))
-                speed = [speed_i, min(500, max(50, speed_i* 0.5)),5000,1000]
+                speed_t = [speed_i, min(500, max(50, speed_i* 0.5)),5000,1000]
                 client.set_rapid_variable(
                     task="T_ROB_L", 
                     module="PickAndPlaceLeft", 
                     symbol_name="speed", 
-                    value_string=str(speed)
+                    value_string=str(speed_t)
                 )
                 client.set_rapid_variable(
                     task="T_ROB_R", 
                     module="PickAndPlaceRight", 
                     symbol_name="speed", 
-                    value_string=str(speed)
+                    value_string=str(speed_t)
                 )
                 
                 log.info("Starting Dual-Arm RAPID program execution...")
@@ -747,7 +747,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                     pass
                 
                 frame = get_new_caputre(camera_index)
-                status, detections = vision.get_capture(frame)
+                status, detections = vision.get_capture(frame, True, f)
             
     except Exception as e:
         log.error(f"An error occurred during robot deployment: {e}")

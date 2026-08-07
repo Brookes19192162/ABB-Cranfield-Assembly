@@ -116,7 +116,7 @@ def generate_frame(window_name,frame_count,display,n_detections,classes):
     cv2.imshow(window_name, display)    
     return display
 
-def get_capture(frame) -> None:          # accepts a frame directly
+def get_capture(frame,vision = False,frame_count = 0) -> None:          # accepts a frame directly
     # cv2.destroyAllWindows()            # remove — caller manages windows
     # cap = cv2.VideoCapture(...)        # remove — caller owns the camera
     # ret, frame = cap.read()           # remove
@@ -125,6 +125,10 @@ def get_capture(frame) -> None:          # accepts a frame directly
     result_obb, n_detections_obb, classes_obb, class_counts_obb, detect_obb = detect_object_orient(frame)
     display_seg = result_seg.copy()
     display_obb = result_obb.copy()
+    if vision:
+        display_seg = generate_frame("Segment View",frame_count,display_seg,n_detections_seg, class_counts_seg)
+        display_obb = generate_frame("Orient View",frame_count,display_obb,n_detections_obb,class_counts_obb)
+        cv2.waitKey(1)
     if n_detections_obb > 0 and n_detections_seg > 0:
         merged = merge_detections(detect_seg, detect_obb)
         if merged:
@@ -136,15 +140,7 @@ def get_capture(frame) -> None:          # accepts a frame directly
 def get_first_capture(merged):
     return merged[0]["x"], merged[0]["y"], merged[0]["angle_rad"]
 
-def get_first_pick_and_place(frame, pick_class: str, place_class: str):
-    """
-    Runs both segmentation and OBB pipelines, merges them, 
-    and verifies if both the pick target and place target are present.
-    """
-    status, merged = get_capture(frame)
-    if status != 2 or not merged:
-        return 0, None
-        
+def get_first_pick_and_place(merged, pick_class: str, place_class: str):  
     pick_target = None
     place_target = None
     
@@ -158,21 +154,13 @@ def get_first_pick_and_place(frame, pick_class: str, place_class: str):
         return 2, (pick_target, place_target)
     return 1, None
 
-def get_first_match_cords(frame,target):
-    status, merged = get_capture(frame)
-    if status != 2 or not merged:
-        return 0, None, None
+def get_first_match_cords(merged,target):
     for item in merged:
         if item['class'] == target:
             return 2,item['x'],item['y']
     return 1, None, None
 
-def get_nearest_match_coords(frame,home_1,home_2,pick_obj):
-    status, merged = get_capture(frame)
-    if status != 2 or not merged:
-        print("ERROR:No detections valid")
-        return 0, None, None, None, None, None, None
-    print("detections ready")
+def get_nearest_match_coords(merged,home_1,home_2,pick_obj):
     pick_target = None
     pick_x,pick_y,pick_rad = 9999,9999,0
     for item in merged:
