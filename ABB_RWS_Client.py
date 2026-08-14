@@ -62,8 +62,6 @@ class ABBRWSClient:
                     mod_name = name_span.text
                     mod_type = type_span.text
                     
-                    # CRITICAL: Only clear Program Modules (ProgMod). 
-                    # Wiping System Modules (SysMod) like BASE or user will crash the RAPID task state.
                     if mod_type == "ProgMod":
                         modules_to_unload.append(mod_name)
 
@@ -97,27 +95,16 @@ class ABBRWSClient:
         print(f"[✓] Module loaded into task '{task}'")
     
     def load_sys(self, task: str, remote_filename: str):
-        """
-        Safely unloads an existing 'SyncData' module if present, 
-        then loads the updated system module into a specific RAPID task.
-        """
-        # 1. Attempt to force-evict old 'SyncData' if it exists
         unload_url = f"{self.base_url}/rw/rapid/tasks/{task}?action=unloadmod"
         unload_payload = {"module": "SyncData"} 
         
-        # CRITICAL: This try/except block stops the 403 or 404 from crashing your deployment
         try:
             r = self.session.post(unload_url, data=unload_payload)
-            # Only raise if it's an error we care about; but since we want to skip 
-            # both 403 (locked) and 404 (doesn't exist), we catch the exception below.
             r.raise_for_status()
             print(f"[*] Pre-cleared existing 'SyncData' from task '{task}'")
         except Exception:
-            # Silently absorb the 403 Forbidden / 404 Not Found error
-            # This allows the controller to move right into overwriting via step 2
             pass
 
-        # 2. Load the fresh system module over the top
         load_url = f"{self.base_url}/rw/rapid/tasks/{task}?action=loadmod"
         load_payload = {
             "modulepath": f"$HOME/{remote_filename}", 
@@ -133,17 +120,12 @@ class ABBRWSClient:
         print(f"[✓] System module loaded into task '{task}'")
 
     def reset_program_pointer(self, task: str = None):
-        """
-        Resets the program pointer to main.
-        """
         if task:
             url = f"{self.base_url}/rw/rapid/tasks/{task}?action=resetpp"
-            # Task-specific endpoint does not take parameters; pass completely empty string data
             r = self.session.post(url, data="", headers={"Content-Type": "application/x-www-form-urlencoded"})
             target = f"for task '{task}'"
         else:
             url = f"{self.base_url}/rw/rapid/execution?action=resetpp"
-            # Global execution requires no form payload data body
             r = self.session.post(url, data="", headers={"Content-Type": "application/x-www-form-urlencoded"})
             target = "globally for all tasks"
 
@@ -186,12 +168,7 @@ class ABBRWSClient:
         r.raise_for_status()
         print("[✓] RAPID Execution started for active tasks")
 
-    def set_target(self, arm, mode, x, y, z, a, target,step):
-        """
-        Sets the pick target for a specified YuMi arm.
-        :param arm: 'L' or 'left' for Left arm, 'R' or 'right' for Right arm.
-        """
-        # Normalize arm input
+    def set_target(self, arm, mode, x, y, z, a, target, step):
         arm_upper = str(arm).upper()
         if (target == "base" and mode == "pick") or (target == "Pendulum" and mode == "place") or (target == "base" and mode == "place" and step == 5):
             a = a + math.pi/2
@@ -199,19 +176,17 @@ class ABBRWSClient:
         print(a)
         if arm_upper in ['R', 'RIGHT']:
             task = "T_ROB_R"
-            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]" # Straight down for Right Arm
+            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"
             cf = "[1, 2, -2, 3]" 
             mod_arm = "Right"     
-            ex = -109       # Calib data (update from FlexPendant if needed)
+            ex = -109
         elif arm_upper in ['L', 'LEFT']:
             task = "T_ROB_L"
             a = -a
-            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"  # NOTE: Verify on FlexPendant!Left arm 
-                                            # often uses [0, 1, 0, 0] or [1, 0, 0, 0] 
-                                            # depending on your tool frame (e.g. SmartGripper)
+            orient = f"[0, {-math.cos(a/2)},{math.sin(a/2)}, 0]"
             cf = "[0, -1, 1, 4]"  
             mod_arm = "Left"
-            ex = 109            # Calib data for Left Arm (update from FlexPendant)
+            ex = 109
         else:
             raise ValueError("Invalid arm specified. Use 'L' or 'R'.")
 
@@ -224,7 +199,6 @@ class ABBRWSClient:
         )
 
         url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/PickAndPlace{mod_arm}/{mode}_target"
-
         print(f"Writing {task} target value: {value_str}")
         
         self.request_mastership()
@@ -240,18 +214,13 @@ class ABBRWSClient:
             self.release_mastership()
 
     def set_rapid_variable(self, task: str, module: str, symbol_name: str, value_string: str):
-        """
-        Updates the value of a RAPID variable/symbol within a specific task and module.
-        """
         self.request_mastership()
-        
-        # FIX: Change {value_string} to {symbol_name} at the end of the URL path
         url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/{module}/{symbol_name}"
         
         try:
             r = self.session.post(
                 f"{url}?action=set",
-                data={"value": value_string}, # This part is correct!
+                data={"value": value_string},
                 headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
             r.raise_for_status()
@@ -260,9 +229,6 @@ class ABBRWSClient:
             self.release_mastership()
 
     def get_rapid_variable(self, task: str, module: str, symbol_name: str) -> str:
-        """
-        Reads the value of a RAPID variable/symbol via ABB RWS GET request.
-        """
         url = f"{self.base_url}/rw/rapid/symbol/data/RAPID/{task}/{module}/{symbol_name}"
         r = self.session.get(url)
         r.raise_for_status()
@@ -274,10 +240,29 @@ class ABBRWSClient:
                 
         raise ValueError(f"Could not parse symbol value for {symbol_name}")
 
+    def get_current_cartesian(self, mechunit: str = "ROB_L") -> dict:
+        url = f"{self.base_url}/rw/motionsystem/mechunits/{mechunit}/cartesian"
+        r = self.session.get(url, headers={"Accept": "application/xhtml+xml"})
+        r.raise_for_status()
+
+        root = ET.fromstring(r.text)
+        values = {}
+        for span in root.iter('{http://www.w3.org/1999/xhtml}span'):
+            cls = span.get('class')
+            if cls in ('x', 'y', 'z', 'q1', 'q2', 'q3', 'q4') and span.text is not None:
+                try:
+                    values[cls] = float(span.text.strip())
+                except ValueError:
+                    continue
+
+        if not all(k in values for k in ('x', 'y', 'z')):
+            raise ValueError(
+                f"Could not parse cartesian position for mechunit '{mechunit}'."
+            )
+
+        return values
+
     def start_rapid_execution(self):
-        """
-        Sends a command to resume/start execution if stopped by collision or error.
-        """
         url = f"{self.base_url}/rw/rapid/execution?action=start"
         try:
             self.request_mastership()
@@ -292,10 +277,6 @@ class ABBRWSClient:
             self.release_mastership()
 
     def wait_for_completion(self, task="T_ROB_L", module="PickAndPlaceLeft", poll_interval=0.5):
-        """
-        Blocks until move_complete == 1 in RAPID. Automatically attempts to resume 
-        execution if an interruption occurs while move_complete is 0.
-        """
         print("[...] Monitoring RAPID move_complete flag...")
 
         while True:
@@ -307,14 +288,13 @@ class ABBRWSClient:
                     print("[✓] Movement complete flag received (move_complete = 1).")
                     break
                 else:
-                    # If execution stopped (e.g. motion supervision hit), trigger restart
                     exec_url = f"{self.base_url}/rw/rapid/execution"
                     r = self.session.get(exec_url)
                     if r.status_code == 200:
                         root = ET.fromstring(r.text)
                         for span in root.iter('{http://www.w3.org/1999/xhtml}span'):
                             if span.get('class') == 'ctrlexecstate' and span.text == 'stopped':
-                                print("[!] Controller state 'stopped' while move_complete = 0. Attempting restart on input...")
+                                print("[!] Controller state 'stopped' while move_complete = 0. Press Enter to retry...")
                                 input()
                                 self.start_rapid_execution()
                                 break

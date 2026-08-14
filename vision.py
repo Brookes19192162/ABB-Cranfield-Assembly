@@ -265,16 +265,22 @@ def get_pendulum_and_hole_coords(merged_detections):
         return (pendulum["x"], pendulum["y"]), (hole["x"], hole["y"])
     return None, None
 
-def get_thinnest_point_offset(base_detection, shift_dist, contour_np=None):
-    """
-    Calculates the offset shift to target the thinnest section of the base 
-    along its major orientation angle.
-    """
+def get_thinnest_point_offset(base_detection, shift_dist_px):
     angle = base_detection.get("angle_rad", 0.0)
-    
-    dx_offset = shift_dist * math.cos(angle)
-    dy_offset = shift_dist * math.sin(angle)
-    return dx_offset, dy_offset
+    w = base_detection.get("box_width", 0.0)
+    h = base_detection.get("box_height", 0.0)
+
+    # 1. Align with Major Axis (Long Side)
+    if h > w:
+        major_angle = angle + (math.pi / 2.0)
+    else:
+        major_angle = angle
+
+    # 2. Pixel offsets in Image Space
+    dx_px = shift_dist_px * math.cos(major_angle)
+    dy_px = shift_dist_px * math.sin(major_angle)
+
+    return dx_px, dy_px
 
 def runtime_deltatimer(camera_index: int = 0) -> None:
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)

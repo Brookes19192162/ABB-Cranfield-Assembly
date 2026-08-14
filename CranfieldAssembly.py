@@ -347,8 +347,8 @@ def long_reach(frame,calib_left,calib_right,target_point,pick,place): #For one a
     status_2, x2_px, y2_px, rad2 = vision.get_nearest_match_coords(frame,bx_l,by_l,place)
     x1_l,y1_l = pixel_to_robot(x1_px, y1_px, calib_left, 0,0) #target near left
     x1_r,y1_r = pixel_to_robot(x1_px, y1_px, calib_right, 0,0) #target near right
-    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 10,5) #Base near left
-    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 10,5) #Base near right
+    x2_l,y2_l = pixel_to_robot(x2_px, y2_px, calib_left, 5,0) #Base near left
+    x2_r,y2_r = pixel_to_robot(x2_px, y2_px, calib_right, 5,0) #Base near right
     home_l_x = 70
     home_l_y = 220
     home_r_x = 70
@@ -416,14 +416,14 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,pla
         #Do the pick and place
         if status_l == 2:
             x1_l,y1_l = pixel_to_robot(x1_px_l, y1_px_l, calib_left, 0,0)
-            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 10,5) #Base near left
+            x2_l,y2_l = pixel_to_robot(x2_px_l, y2_px_l, calib_left, 5,0) #Base near left
             co_ords_left[0][0],co_ords_left[0][1],co_ords_left[0][2] = x1_l,y1_l,rad1_l
             co_ords_left[1][0],co_ords_left[1][1],co_ords_left[1][2] = x2_l,y2_l,rad2_l
         else:
             delay_l = 4
         if status_r == 2:
             x1_r,y1_r = pixel_to_robot(x1_px_r, y1_px_r, calib_right, 0,0) #target near right
-            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 10,5) #Base near right
+            x2_r,y2_r = pixel_to_robot(x2_px_r, y2_px_r, calib_right, 5,0) #Base near right
             co_ords_right[0][0],co_ords_right[0][1],co_ords_right[0][2] = x1_r,y1_r,rad1_r
             co_ords_right[1][0],co_ords_right[1][1],co_ords_right[1][2] = x2_r,y2_r,rad2_r
         else:
@@ -500,10 +500,10 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
         print("dual detections made")
         #GET means for each position then lock it in.
         pick1_robot_l_x, pick1_robot_l_y = pixel_to_robot(x1_px_l_1, y1_px_l_1, calib_left, 0, 0)
-        place1_robot_l_x, place1_robot_l_y = pixel_to_robot(x2_px_l_1, y2_px_l_1, calib_left, 10, 5)
+        place1_robot_l_x, place1_robot_l_y = pixel_to_robot(x2_px_l_1, y2_px_l_1, calib_left, 5, 0)
         
         pick2_robot_r_x, pick2_robot_r_y = pixel_to_robot(x1_px_r_2, y1_px_r_2, calib_right, 0, 0)
-        place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 10, 5)
+        place2_robot_r_x, place2_robot_r_y = pixel_to_robot(x2_px_r_2, y2_px_r_2, calib_right, 5, 0)
         arm_pick_1 =  "RIGHT" if vision.pythagorous(70, -220, pick1_robot_l_x, pick1_robot_l_y) < vision.pythagorous(70, 220, pick1_robot_l_x, pick1_robot_l_y) else "LEFT"
         arm_place_1 = "RIGHT" if vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) < vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y) else "LEFT"
         arm_place_1 = arm_place_1 if abs(vision.pythagorous(70, -220, place1_robot_l_x, place1_robot_l_y) - vision.pythagorous(70, 220, place1_robot_l_x, place1_robot_l_y)) > 150 else arm_pick_1 #negate difference if under 100mm
@@ -526,6 +526,18 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
             return a,b,c,d,pick_1,pick_1 #Do either single arm or long reach on first object only to not distrupt order of operations
     else: #No detections or only target 2, fail it
         return None,4,None,4,None,None
+
+def load_homography_matrix(arm: str) -> np.ndarray:
+    """Loads the 3x3 Homography matrix for the specified arm ('Left' or 'Right')."""
+    filename = f"calibration_{arm}.json"
+    try:
+        with open(filename, "r") as f:
+            data = json.load(f)
+            return np.array(data["H"], dtype=np.float32)
+    except FileNotFoundError:
+        raise FileNotFoundError(
+            f"Calibration file '{filename}' not found! Run Calibration.py first."
+        )
 
 def demo_assembly(robot_ip: str, camera_index: int, speed: str):
     # Methods
@@ -614,31 +626,50 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                                 coords[1][1] += offset_y
                     
                 # 2. Apply Base Thinnest Point Shift for Pick & Place
-                if left_target == "base":
-                    status, merged = 2,detections
+                if left_target == "base" or right_target == "base":
+                    status, merged = 2, detections
                     base_item = next((item for item in merged if item["class"] == "base"), None)
-                    if base_item:
-                        shift = 15 if p_ref != 6 else 25
-                        print(shift)
-                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,15)
-                        co_ords_left[0][0] += shift_x  # Pick target shift
-                        co_ords_left[0][1] += shift_y
-                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,shift)
-                        co_ords_left[1][0] += shift_x  +5 # Place target shift
-                        co_ords_left[1][1] += shift_y + 5
 
-                elif right_target == "base":
-                    status, merged = 2,detections
-                    base_item = next((item for item in merged if item["class"] == "base"), None)
                     if base_item:
-                        shift = 15 if p_ref != 6 else 25
-                        print(shift)
-                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,15)
-                        co_ords_right[0][0] += shift_x
-                        co_ords_right[0][1] += shift_y
-                        shift_x, shift_y = vision.get_thinnest_point_offset(base_item,shift)
-                        co_ords_right[1][0] += shift_x + 5
-                        co_ords_right[1][1] += shift_y + 5
+                        # Determine active arm and load its specific Homography matrix
+                        active_arm = "Left" if left_target == "base" else "Right"
+                        H = load_homography_matrix(active_arm)  # <-- Fixes "name 'H' is not defined"
+
+                        # 1. Base centroid in Pixels
+                        px_center = base_item["x"]
+                        py_center = base_item["y"]
+
+                        # 2. Pixel shift distance
+                        shift_px = 20.0 if p_ref != 6 else 25.0
+
+                        # 3. Get vector shift in image space
+                        dx_px, dy_px = vision.get_thinnest_point_offset(
+                            base_item, shift_dist_px=shift_px
+                        )
+
+                        # 4. Create shifted target pixel coordinate array
+                        target_px = np.array(
+                            [[[px_center + dx_px, py_center + dy_px]]], dtype=np.float32
+                        )
+
+                        # 5. Transform through Homography Matrix (H) -> Robot (X, Y) in mm
+                        robot_target_mm = cv2.perspectiveTransform(target_px, H)[0][0]
+                        rx_target, ry_target = float(robot_target_mm[0]), float(
+                            robot_target_mm[1]
+                        )
+
+                        # 6. Assign transformed robot coordinates
+                        if left_target == "base":
+                            co_ords_left[0][0] = rx_target  # Pick X
+                            co_ords_left[0][1] = ry_target  # Pick Y
+                            co_ords_left[1][0] = rx_target  # Place X
+                            co_ords_left[1][1] = ry_target  # Place Y
+
+                        elif right_target == "base":
+                            co_ords_right[0][0] = rx_target
+                            co_ords_right[0][1] = ry_target
+                            co_ords_right[1][0] = rx_target
+                            co_ords_right[1][1] = ry_target
                 
                 print(left_target,right_target)
                 if left_target == right_target: #For dual arm
