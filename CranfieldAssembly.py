@@ -455,6 +455,7 @@ def dual_arm_pick_and_place(frame,calib_left,calib_right,target_point,pick_1,pla
         raise
 
 def decision_between_functions(frame,calib_left,calib_right,state): #This already assumes order
+    print(frame,calib_left,calib_right,state)
     pick_1,place_1,pick_2,place_2 = state[1],state[2],state[4],state[5]
     shift_1,shift_2 = state[3],state[5]
     target_point = state[0]
@@ -462,6 +463,7 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
     _, bx,by,_ = vision.get_nearest_match_coords(frame,x,y,target_point)
     bx_l,by_l = robot_to_pixel(bx,by,calib_left)
     bx_r,by_r = robot_to_pixel(bx,by,calib_right)
+    print(bx_l,by_l,bx_r,by_r)
     print("Deciding")
     lx, ly = robot_to_pixel(70,220,calib_left)
     rx, ry = robot_to_pixel(70,-220,calib_right)
@@ -471,10 +473,6 @@ def decision_between_functions(frame,calib_left,calib_right,state): #This alread
     my_r = (by_r + ry) / 2
     print(f"Left Arm Home Pixel Map: ({lx}, {ly})")
     print(f"Right Arm Home Pixel Map: ({rx}, {ry})")
-    #status_l_1, x1_px_l_1, y1_px_l_1, rad1_l_1, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_1,place_1) 
-    #status_r_1, x1_px_r_1, y1_px_r_1, rad1_r_1, x2_px_r_1, y2_px_r_1, rad2_r_1 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_1,place_1)
-    #status_l_2, x1_px_l_2, y1_px_l_2, rad1_l_2, x2_px_l_2, y2_px_l_2, rad2_l_2 = vision.get_nearest_pick_and_place_cords(frame,lx,ly,pick_2,place_2)
-    #status_r_2, x1_px_r_2, y1_px_r_2, rad1_r_2, x2_px_r_2, y2_px_r_2, rad2_r_2 = vision.get_nearest_pick_and_place_cords(frame,rx,ry,pick_2,place_2)
     status_l_11, x1_px_l_1, y1_px_l_1, rad1_l_1 = vision.get_nearest_match_coords(frame,lx,ly,pick_1)
     status_l_12, x2_px_l_1, y2_px_l_1, rad2_l_1 = vision.get_nearest_match_coords(frame,mx_l,my_l,place_1)
     status_l_1 = status_l_11 if status_l_11 == status_l_12 else 0
@@ -557,7 +555,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
             ["circle peg",50,50],
             ["Pivot",50,50],
             ["Pendulum",40,60],
-            ["base",40,70]]
+            ["base",36,70]]
     client = ABBRWSClient(robot_ip)
     cap = None
     
@@ -629,6 +627,7 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                 if left_target == "base" or right_target == "base":
                     status, merged = 2, detections
                     base_item = next((item for item in merged if item["class"] == "base"), None)
+                    target_item = next((item for item in merged if item["class"] == state[p_ref][0]), None)
 
                     if base_item:
                         # Determine active arm and load its specific Homography matrix
@@ -636,40 +635,57 @@ def demo_assembly(robot_ip: str, camera_index: int, speed: str):
                         H = load_homography_matrix(active_arm)  # <-- Fixes "name 'H' is not defined"
 
                         # 1. Base centroid in Pixels
-                        px_center = base_item["x"]
-                        py_center = base_item["y"]
+                        px_center_1 = base_item["x"]
+                        py_center_1 = base_item["y"]
+                        px_center_2 = target_item["x"]
+                        py_center_2 = target_item["y"]
 
                         # 2. Pixel shift distance
-                        shift_px = 20.0 if p_ref != 6 else 25.0
+                        shift_px_1 = -15 if active_arm == "Left" else -15
+                        shift_px_2 = -15.0 if p_ref != 6 else -30.0
+                        shift_px_2 = shift_px_2 if  active_arm == "Left" else -shift_px_2 
 
                         # 3. Get vector shift in image space
-                        dx_px, dy_px = vision.get_thinnest_point_offset(
-                            base_item, shift_dist_px=shift_px
+                        dx_px_1, dy_px_1 = vision.get_thinnest_point_offset(
+                            base_item, shift_dist_px=shift_px_1
+                        )
+                        dx_px_2, dy_px_2 = vision.get_thinnest_point_offset(
+                            base_item, shift_dist_px=shift_px_2
                         )
 
                         # 4. Create shifted target pixel coordinate array
-                        target_px = np.array(
-                            [[[px_center + dx_px, py_center + dy_px]]], dtype=np.float32
+                        target_px_1 = np.array(
+                            [[[px_center_1 + dx_px_1, py_center_1 + dy_px_1]]], dtype=np.float32
+                        )
+
+                        target_px_2 = np.array(
+                            [[[px_center_2 + dx_px_2, py_center_2 + dy_px_2]]], dtype=np.float32
                         )
 
                         # 5. Transform through Homography Matrix (H) -> Robot (X, Y) in mm
-                        robot_target_mm = cv2.perspectiveTransform(target_px, H)[0][0]
-                        rx_target, ry_target = float(robot_target_mm[0]), float(
+                        robot_target_mm = cv2.perspectiveTransform(target_px_1, H)[0][0]
+                        rx_target_1, ry_target_1 = float(robot_target_mm[0]), float(
+                            robot_target_mm[1]
+                        )
+                        robot_target_mm = cv2.perspectiveTransform(target_px_2, H)[0][0]
+                        rx_target_2, ry_target_2 = float(robot_target_mm[0]), float(
                             robot_target_mm[1]
                         )
 
                         # 6. Assign transformed robot coordinates
+                        print(co_ords_left,co_ords_right)
                         if left_target == "base":
-                            co_ords_left[0][0] = rx_target  # Pick X
-                            co_ords_left[0][1] = ry_target  # Pick Y
-                            co_ords_left[1][0] = rx_target  # Place X
-                            co_ords_left[1][1] = ry_target  # Place Y
+                            co_ords_left[0][0] = rx_target_1  # Pick X
+                            co_ords_left[0][1] = ry_target_1  # Pick Y
+                            co_ords_left[1][0] = rx_target_2  # Place X
+                            co_ords_left[1][1] = ry_target_2  # Place Y
 
-                        elif right_target == "base":
-                            co_ords_right[0][0] = rx_target
-                            co_ords_right[0][1] = ry_target
-                            co_ords_right[1][0] = rx_target
-                            co_ords_right[1][1] = ry_target
+                        if right_target == "base":
+                            co_ords_right[0][0] = rx_target_1
+                            co_ords_right[0][1] = ry_target_1
+                            co_ords_right[1][0] = rx_target_2
+                            co_ords_right[1][1] = ry_target_2
+                        print(co_ords_left,co_ords_right)
                 
                 print(left_target,right_target)
                 if left_target == right_target: #For dual arm

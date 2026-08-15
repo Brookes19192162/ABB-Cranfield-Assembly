@@ -52,7 +52,6 @@ MODULE PickAndPlaceLeft
     ENDPROC
 
     PROC Place(speeddata spd)
-        WaitTime 5;
         MoveL place_target, spd, fine, tGripper\WObj:=wobj0;
         g_GripOut;
         WaitTime 0.5;
