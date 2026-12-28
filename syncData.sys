@@ -1,0 +1,6 @@
+MODULE SyncData(SYSMODULE)
+    VAR syncident ready_sync;
+    VAR syncident pick_sync;
+    VAR syncident place_sync;
+    VAR syncident complete_sync;
+ENDMODULE

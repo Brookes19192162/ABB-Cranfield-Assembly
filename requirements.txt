@@ -4,3 +4,4 @@ requests>=2.31.0
 websocket-client>=1.7.0
 ultralytics>=8.2.0
 ruamel.yaml>=0.18.0
+shapely>=2.0.0

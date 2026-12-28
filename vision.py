@@ -9,6 +9,13 @@ import numpy as np
 from datetime import date,datetime,time,timedelta
 from collections import Counter
 import math
+import logging
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
+log = logging.getLogger(__name__)
+ 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ 
 
 def detect_segment(frame):
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +39,7 @@ def detect_segment(frame):
                 rect = cv2.minAreaRect(contour_np) 
                 (cx, cy), (w, h), angle = rect # Get the class name for this specific mask index 
                 class_name = classes[idx] if idx < len(classes) else "unknown" 
-                detections_data.append({ "class": class_name, "x": round(cx, 2), "y": round(cy, 2), "angle_deg": round(angle, 2), "box_width": round(w, 2), "box_height": round(h, 2) })
+                detections_data.append({ "class": class_name, "x": cx, "y": cy, "angle_rad": math.radians(angle), "box_width": w, "box_height": h })
             return im_bgr, n_detections,classes,class_counts, detections_data
     return frame, 0, [], [], []
 
@@ -53,7 +60,9 @@ def detect_object_orient(frame):
                     class_name = model.names[int(cls_id)]
                     x_center = features[0]
                     y_center = features[1]
-                    angle_rad = features[4]
+                    w = features[2]
+                    h = features[3]
+                    angle_rad = features[4] if w > h else features[4] - (math.pi / 2)
                     angle_deg = math.degrees(angle_rad)
                     detections_data.append({
                         "class": class_name,
@@ -74,7 +83,7 @@ def save_detections(segment_data,orient_data,frame):
         for i, det in enumerate(segment_data, 1):
             f.write(f"[{i}] Class: {det['class']}\n")
             f.write(f"    Center (X, Y): ({det['x']}, {det['y']})\n")
-            f.write(f"    Orientation Angle: {det['angle_deg']}°\n")
+            f.write(f"    Orientation Angle: {det['angle_rad']}\n")
             f.write(f"    Dimensions (W x H): {det['box_width']} x {det['box_height']}\n\n")
            
         f.write("-" * 40 + "\n\n")
@@ -106,6 +115,172 @@ def generate_frame(window_name,frame_count,display,n_detections,classes):
         cv2.putText(display, f"No Detections", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
     cv2.imshow(window_name, display)    
     return display
+
+def get_capture(frame,vision = False,frame_count = 0) -> None:          # accepts a frame directly
+    # cv2.destroyAllWindows()            # remove — caller manages windows
+    # cap = cv2.VideoCapture(...)        # remove — caller owns the camera
+    # ret, frame = cap.read()           # remove
+    # if not ret: return                # remove
+    result_seg, n_detections_seg, classes_seg, class_counts_seg, detect_seg = detect_segment(frame)
+    result_obb, n_detections_obb, classes_obb, class_counts_obb, detect_obb = detect_object_orient(frame)
+    display_seg = result_seg.copy()
+    display_obb = result_obb.copy()
+    if vision:
+        display_seg = generate_frame("Segment View",frame_count,display_seg,n_detections_seg, class_counts_seg)
+        display_obb = generate_frame("Orient View",frame_count,display_obb,n_detections_obb,class_counts_obb)
+        cv2.waitKey(1)
+    if n_detections_obb > 0 and n_detections_seg > 0:
+        merged = merge_detections(detect_seg, detect_obb)
+        if merged:
+            return 2, merged
+        return 1, None
+    else:
+        return 0, None
+
+def get_first_capture(merged):
+    return merged[0]["x"], merged[0]["y"], merged[0]["angle_rad"]
+
+def get_first_pick_and_place(merged, pick_class: str, place_class: str):  
+    pick_target = None
+    place_target = None
+    
+    for item in merged:
+        if item["class"] == pick_class and not pick_target:
+            pick_target = item
+        elif item["class"] == place_class and not place_target:
+            place_target = item
+            
+    if pick_target and place_target:
+        return 2, (pick_target, place_target)
+    return 1, None
+
+def get_first_match_cords(merged,target):
+    for item in merged:
+        if item['class'] == target:
+            return 2,item['x'],item['y']
+    return 1, None, None
+
+def get_nearest_match_coords(merged,home_1,home_2,pick_obj):
+    pick_target = None
+    pick_x,pick_y,pick_rad = 9999,9999,0
+    for item in merged:
+            if item["class"] == pick_obj and pythagorous(home_1,home_2,item['x'],item['y']) < pythagorous(home_1,home_2,pick_x,pick_y):
+                print("Pick")
+                pick_target = True
+                pick_x,pick_y,pick_rad = item["x"],item["y"],item["angle_rad"]
+    if pick_target:
+        return 2, pick_x, pick_y, pick_rad
+    return 1, None, None, None
+
+
+def get_pick_and_place_coordinates(targets_tuple):
+    """
+    Extracts and unpacks coordinates from the matched target items.
+    """
+    pick, place = targets_tuple
+    return (
+        pick["x"], pick["y"], pick["angle_rad"],
+        place["x"], place["y"], place["angle_rad"]
+    )
+
+def pythagorous(x1: float, y1: float, x2: float, y2: float) -> float:
+    x = x2 - x1
+    y = y2 - y1
+    
+    # Apply the Pythagorean theorem: c = sqrt(a^2 + b^2)
+    return math.sqrt(x**2 + y**2)
+
+def get_nearest_pick_and_place_cords(frame,home_1,home_2,pick_obj,place_obj):
+    status, merged = get_capture(frame)
+    if status != 2 or not merged:
+        print("ERROR:No detections valid")
+        return 0, None, None, None, None, None, None
+    print("detections ready")
+    pick_target = None
+    place_target = None
+    pick_x,pick_y,pick_rad,place_x,place_y,place_rad = 9999,9999,0,9999,9999,0
+    for item in merged:
+        if item["class"] == pick_obj and pythagorous(home_1,home_2,item['x'],item['y']) < pythagorous(home_1,home_2,pick_x,pick_y):
+            print("Pick")
+            pick_target = True
+            pick_x,pick_y,pick_rad = item["x"],item["y"],item["angle_rad"]
+        elif item["class"] == place_obj and pythagorous(home_1,home_2,item['x'],item['y']) < pythagorous(home_1,home_2,place_x,place_y):
+            print("place")
+            place_target = True
+            place_x,place_y,place_rad = item["x"],item["y"],item["angle_rad"]
+    if pick_target and place_target:
+        return 2, pick_x, pick_y, pick_rad, place_x, place_y, place_rad
+    return 1, None, None, None, None, None, None 
+
+def merge_detections(seg_detections: list, obb_detections: list,
+                     max_centre_dist: float = 20.0,
+                     obb_position_weight: float = 0.65) -> list:
+    seg_weight = 1.0 - obb_position_weight
+    used_seg   = set()
+    results    = []
+ 
+    # ── Pass 1: match each OBB detection to the closest seg detection ──────
+    for obb in obb_detections:
+        best_seg  = None
+        best_dist = float("inf")
+ 
+        for s_idx, seg in enumerate(seg_detections):
+            if s_idx in used_seg:
+                continue
+            if seg["class"] != obb["class"]:
+                continue
+            dist = math.hypot(seg["x"] - obb["x"], seg["y"] - obb["y"])
+            if dist < best_dist:
+                best_dist = dist
+                best_seg  = (s_idx, seg)
+ 
+        if best_seg is not None and best_dist <= max_centre_dist:
+            s_idx, seg = best_seg
+            used_seg.add(s_idx)
+ 
+            # Fused position
+            fused_x = obb["x"] * obb_position_weight + seg["x"] * seg_weight
+            fused_y = obb["y"] * obb_position_weight + seg["y"] * seg_weight
+            results.append({
+                "class":            obb["class"],
+                "x":                round(fused_x, 2),
+                "y":                round(fused_y, 2),
+                "angle_rad":        round(obb["angle_rad"], 4),
+                "box_width":        seg.get("box_width", 0.0),
+                "box_height":       seg.get("box_height", 0.0),
+            })
+            log.info(
+                "FUSED  '%s'  pixel=(%.1f, %.1f)  angle=%.3f rad  "
+                "centre_dist=%.1f px",
+                obb["class"], fused_x, fused_y, obb["angle_rad"],
+                best_dist
+            )
+    return results
+
+def get_pendulum_and_hole_coords(merged_detections):
+    pendulum = next((item for item in merged_detections if item["class"] == "Pendulum"), None)
+    hole = next((item for item in merged_detections if item["class"] == "pivot pendulum hole"), None)
+    
+    if pendulum and hole:
+        return (pendulum["x"], pendulum["y"]), (hole["x"], hole["y"])
+    return None, None
+
+def get_thinnest_point_offset(base_detection, shift_dist_px):
+    angle = base_detection.get("angle_rad", 0.0)
+    w = base_detection.get("box_width", 0.0)
+    h = base_detection.get("box_height", 0.0)
+
+    # 1. Align with Major Axis (Long Side)
+    if h > w:
+        major_angle = angle + (math.pi / 2.0)
+    else:
+        major_angle = angle
+
+    # 2. Pixel offsets in Image Space
+    dx_px = shift_dist_px * math.cos(major_angle)
+    dy_px = shift_dist_px * math.sin(major_angle)
+
+    return dx_px, dy_px
 
 def runtime_deltatimer(camera_index: int = 0) -> None:
     cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)

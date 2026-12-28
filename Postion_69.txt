@@ -1,0 +1,81 @@
+=== SEGMENTATION DETECTION RESULTS ===
+[1] Class: Pendulum
+    Center (X, Y): (160.0800018310547, 193.4399871826172)
+    Orientation Angle: -1.4288992423318942
+    Dimensions (W x H): 123.03658294677734 x 49.214637756347656
+
+[2] Class: base
+    Center (X, Y): (417.5, 189.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 111.0 x 119.0
+
+[3] Class: pivot pendulum hole
+    Center (X, Y): (163.5, 153.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 23.0 x 27.0
+
+[4] Class: circle peg hole
+    Center (X, Y): (381.5, 217.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 15.0 x 15.0
+
+[5] Class: Pivot base hole
+    Center (X, Y): (413.5, 179.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 19.0 x 23.0
+
+[6] Class: square peg hole
+    Center (X, Y): (431.5, 153.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 15.0 x 19.0
+
+[7] Class: circle peg hole
+    Center (X, Y): (455.5, 213.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 15.0 x 19.0
+
+[8] Class: square peg hole
+    Center (X, Y): (387.5, 153.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 15.0 x 19.0
+
+[9] Class: 2 part assemby
+    Center (X, Y): (278.04833984375, 200.03717041015625)
+    Orientation Angle: -0.12970254473293524
+    Dimensions (W x H): 127.61465454101562 x 118.12979125976562
+
+----------------------------------------
+
+=== ORIENTED BOUNDING BOX (OBB) RESULTS ===
+[1] Class: base
+    Center (X, Y): (417.47, 191.05)
+    Orientation Angle (Rad): -0.0385
+
+[2] Class: Pendulum
+    Center (X, Y): (157.12, 192.18)
+    Orientation Angle (Rad): -1.4022
+
+[3] Class: Pivot base hole
+    Center (X, Y): (414.58, 179.32)
+    Orientation Angle (Rad): -0.2003
+
+[4] Class: square peg hole
+    Center (X, Y): (433.87, 153.57)
+    Orientation Angle (Rad): -0.0511
+
+[5] Class: square peg hole
+    Center (X, Y): (388.29, 155.00)
+    Orientation Angle (Rad): -0.0355
+
+[6] Class: circle peg hole
+    Center (X, Y): (456.11, 214.19)
+    Orientation Angle (Rad): 0.0913
+
+[7] Class: circle peg hole
+    Center (X, Y): (382.94, 216.90)
+    Orientation Angle (Rad): 0.1167
+
+[8] Class: pivot pendulum hole
+    Center (X, Y): (164.38, 156.16)
+    Orientation Angle (Rad): 0.0555
+

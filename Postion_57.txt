@@ -1,0 +1,27 @@
+=== SEGMENTATION DETECTION RESULTS ===
+[1] Class: completed assembly
+    Center (X, Y): (309.5, 231.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 155.0 x 127.0
+
+[2] Class: circle peg hole
+    Center (X, Y): (269.5, 235.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 19.0 x 23.0
+
+[3] Class: Pivot base hole
+    Center (X, Y): (311.5, 197.5)
+    Orientation Angle: -1.5707963267948966
+    Dimensions (W x H): 23.0 x 27.0
+
+----------------------------------------
+
+=== ORIENTED BOUNDING BOX (OBB) RESULTS ===
+[1] Class: Pivot base hole
+    Center (X, Y): (310.89, 197.37)
+    Orientation Angle (Rad): 0.0956
+
+[2] Class: circle peg hole
+    Center (X, Y): (269.92, 236.26)
+    Orientation Angle (Rad): 0.0125
+
